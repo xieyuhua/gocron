@@ -21,7 +21,7 @@
 > Windows、Linux、Mac OS
 
 ### 环境要求
->  MySQL
+>  MySQL、PostgreSql
 
 
 ## 安装

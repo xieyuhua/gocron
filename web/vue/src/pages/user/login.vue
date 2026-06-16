@@ -51,13 +51,13 @@ export default {
       dialogVisible: true
     }
   },
-  created() {
+  created () {
     // 在组件创建时检查路由参数
     this.checkAutoLogin()
   },
   methods: {
     // 检查是否需要进行自动登录
-    checkAutoLogin() {
+    checkAutoLogin () {
       const { username, password } = this.$route.query
       // 如果路由中包含 username、password 等认证信息，则执行自动登录
       if (password && username) {

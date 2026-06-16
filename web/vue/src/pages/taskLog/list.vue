@@ -3,7 +3,7 @@
     <task-sidebar></task-sidebar>
     <el-main>
       <el-form :inline="true" >
-
+        <el-row>
         <el-form-item label="任务ID">
           <el-input v-model.trim="searchParams.task_id"></el-input>
         </el-form-item>
@@ -31,7 +31,11 @@
             </el-option>
           </el-select>
         </el-form-item>
-
+        </el-row>
+        <el-row>
+        <el-form-item label="结果搜索">
+          <el-input v-model.trim="searchParams.keywords"></el-input>
+        </el-form-item>
         <el-form-item label="状态">
           <el-select v-model.trim="searchParams.status">
             <el-option label="全部" value=""></el-option>
@@ -46,6 +50,7 @@
         <el-form-item>
           <el-button type="primary" @click="search()">搜索</el-button>
         </el-form-item>
+        </el-row>
       </el-form>
       <el-row type="flex" justify="end">
         <el-col :span="3">
@@ -181,6 +186,7 @@ export default {
         page: 1,
         task_id: '',
         protocol: '',
+        keywords: '',
         table: '',
         status: ''
       },
@@ -224,6 +230,9 @@ export default {
   created () {
     if (this.$route.query.task_id) {
       this.searchParams.task_id = this.$route.query.task_id
+    }
+    if (this.$route.query.keywords) {
+      this.searchParams.keywords = this.$route.query.keywords
     }
     // 新增表
     this.searchParams.table = 'task_log'

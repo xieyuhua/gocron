@@ -16,6 +16,8 @@ import (
 const (
 	backOffMaxDelay = 3 * time.Second
 	dialTimeout     = 2 * time.Second
+	// 单条gRPC消息最大字节数, grpc默认4MB, 任务执行输出可能超过该值
+	maxMsgSize = 64 * 1024 * 1024
 )
 
 var (
@@ -81,6 +83,10 @@ func (p *GRPCPool) factory(addr string) (*Client, error) {
 	opts := []grpc.DialOption{
 		grpc.WithKeepaliveParams(keepAliveParams),
 		grpc.WithBackoffMaxDelay(backOffMaxDelay),
+		grpc.WithDefaultCallOptions(
+			grpc.MaxCallRecvMsgSize(maxMsgSize),
+			grpc.MaxCallSendMsgSize(maxMsgSize),
+		),
 	}
 
 	if !app.Setting.EnableTLS {

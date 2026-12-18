@@ -19,6 +19,9 @@ import (
 
 type Server struct{}
 
+// 单条gRPC消息最大字节数, grpc默认4MB, 任务执行输出可能超过该值
+const maxMsgSize = 64 * 1024 * 1024
+
 var keepAlivePolicy = keepalive.EnforcementPolicy{
 	MinTime:             10 * time.Second,
 	PermitWithoutStream: true,
@@ -58,6 +61,8 @@ func Start(addr string, enableTLS bool, certificate auth.Certificate) {
 	opts := []grpc.ServerOption{
 		grpc.KeepaliveParams(keepAliveParams),
 		grpc.KeepaliveEnforcementPolicy(keepAlivePolicy),
+		grpc.MaxRecvMsgSize(maxMsgSize),
+		grpc.MaxSendMsgSize(maxMsgSize),
 	}
 	if enableTLS {
 		tlsConfig, err := certificate.GetTLSConfigForServer()

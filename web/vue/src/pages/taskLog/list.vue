@@ -70,7 +70,7 @@
         @prev-click="changePage"
         @next-click="changePage">
       </el-pagination>
-      <div class="table-scroll">
+      <div class="table-scroll desktop-only">
       <el-table
         :data="logs"
         border
@@ -159,6 +159,37 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
+      <div class="mobile-only log-cards">
+        <div class="log-card" v-for="item in logs" :key="item.id">
+          <div class="log-card-head">
+            <span class="log-card-title">{{item.name}}</span>
+            <span class="log-status" :class="'log-status-' + item.status">{{item.status | statusText}}</span>
+          </div>
+          <div class="log-card-row"><span class="log-card-label">ID</span><span>{{item.id}}</span></div>
+          <div class="log-card-row"><span class="log-card-label">任务ID</span><span>{{item.task_id}}</span></div>
+          <div class="log-card-row"><span class="log-card-label">执行方式</span><span>{{item.protocol === 2 ? 'shell' : 'http'}}</span></div>
+          <div class="log-card-row" v-if="item.hostname">
+            <span class="log-card-label">任务节点</span>
+            <span class="log-card-hosts" v-html="item.hostname"></span>
+          </div>
+          <div class="log-card-row"><span class="log-card-label">执行时长</span><span>{{item.total_time > 0 ? item.total_time : 1}}秒</span></div>
+          <div class="log-card-row"><span class="log-card-label">开始时间</span><span>{{item.start_time | formatTime}}</span></div>
+          <div class="log-card-row" v-if="item.status !== 1"><span class="log-card-label">结束时间</span><span>{{item.end_time | formatTime}}</span></div>
+          <div class="log-card-row" v-if="item.spec"><span class="log-card-label">cron表达式</span><span>{{item.spec}}</span></div>
+          <div class="log-card-row" v-if="item.command"><span class="log-card-label">命令</span><span class="log-card-command">{{item.command}}</span></div>
+          <div class="log-card-actions">
+            <el-button size="small" type="success"
+                       v-if="item.status === 2"
+                       @click="showTaskResult(item)">查看结果</el-button>
+            <el-button size="small" type="warning"
+                       v-if="item.status === 0"
+                       @click="showTaskResult(item)">查看结果</el-button>
+            <el-button size="small" type="danger"
+                       v-if="item.status === 1 && item.protocol === 2 && isAdmin"
+                       @click="stopTask(item)">停止任务</el-button>
+          </div>
+        </div>
       </div>
       <el-dialog title="任务执行结果" :visible.sync="dialogVisible">
         <div>
@@ -250,6 +281,7 @@ export default {
       }
       return 'shell'
     },
+
     changePage (page) {
       this.searchParams.page = page
       this.search()
@@ -292,6 +324,11 @@ export default {
         this.$message.success('刷新成功')
       })
     }
+  },
+  filters: {
+    statusText (value) {
+      return { 0: '失败', 1: '执行中', 2: '成功', 3: '取消' }[value] || ''
+    }
   }
 }
 </script>
@@ -302,5 +339,68 @@ export default {
     padding:10px;
     background-color: #4C4C4C;
     color: white;
+  }
+  @media (max-width: 768px) {
+    .log-card {
+      background: #fff;
+      border: 1px solid #ebeef5;
+      border-radius: 6px;
+      padding: 12px;
+      margin-bottom: 10px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.06);
+    }
+    .log-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .log-card-title {
+      font-weight: 600;
+      font-size: 15px;
+      word-break: break-all;
+    }
+    .log-status {
+      font-size: 12px;
+      padding: 0 6px;
+      border-radius: 3px;
+      line-height: 20px;
+      white-space: nowrap;
+    }
+    .log-status-0 { color: #f56c6c; background: #fef0f0; }
+    .log-status-1 { color: #67c23a; background: #f0f9eb; }
+    .log-status-2 { color: #303133; background: #f4f4f5; }
+    .log-status-3 { color: #409eff; background: #ecf5ff; }
+    .log-card-row {
+      display: flex;
+      font-size: 13px;
+      line-height: 22px;
+      padding: 2px 0;
+      color: #303133;
+    }
+    .log-card-label {
+      flex: 0 0 80px;
+      color: #909399;
+    }
+    .log-card-hosts {
+      display: flex;
+      flex-direction: column;
+    }
+    .log-card-command {
+      word-break: break-all;
+      color: #606266;
+    }
+    .log-card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid #f2f6fc;
+    }
+    .log-card-actions .el-button {
+      margin-left: 0;
+      flex: 1 0 40%;
+    }
   }
 </style>

@@ -19,7 +19,7 @@
         @prev-click="changePage"
         @next-click="changePage">
       </el-pagination>
-      <div class="table-scroll">
+      <div class="table-scroll desktop-only">
       <el-table
         :data="users"
         tooltip-effect="dark"
@@ -66,6 +66,32 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
+      <div class="mobile-only user-cards">
+        <div class="user-card" v-for="item in users" :key="item.id">
+          <div class="user-card-head">
+            <span class="user-card-title">{{item.name}}</span>
+            <el-tag size="small" :type="item.is_admin === 1 ? 'success' : 'info'">{{item.is_admin === 1 ? '管理员' : '普通用户'}}</el-tag>
+          </div>
+          <div class="user-card-row"><span class="user-card-label">用户ID</span><span>{{item.id}}</span></div>
+          <div class="user-card-row"><span class="user-card-label">邮箱</span><span>{{item.email}}</span></div>
+          <div class="user-card-status">
+            <span class="user-card-label">状态</span>
+            <el-switch
+              v-model="item.status"
+              :active-value="1"
+              :inactive-vlaue="0"
+              active-color="#13ce66"
+              inactive-color="#ff4949"
+              @change="changeStatus(item)">
+            </el-switch>
+          </div>
+          <div class="user-card-actions" v-if="isAdmin">
+            <el-button size="small" type="primary" @click="toEdit(item)">编辑</el-button>
+            <el-button size="small" type="success" @click="editPassword(item)">修改密码</el-button>
+            <el-button size="small" type="danger" @click="remove(item)">删除</el-button>
+          </div>
+        </div>
       </div>
     </el-main>
   </el-container>
@@ -147,3 +173,54 @@ export default {
   }
 }
 </script>
+<style scoped>
+  @media (max-width: 768px) {
+    .user-card {
+      background: #fff;
+      border: 1px solid #ebeef5;
+      border-radius: 6px;
+      padding: 12px;
+      margin-bottom: 10px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.06);
+    }
+    .user-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .user-card-title {
+      font-weight: 600;
+      font-size: 15px;
+      word-break: break-all;
+    }
+    .user-card-row,
+    .user-card-status {
+      display: flex;
+      align-items: center;
+      font-size: 13px;
+      line-height: 22px;
+      padding: 2px 0;
+      color: #303133;
+    }
+    .user-card-row > span:last-child {
+      word-break: break-all;
+    }
+    .user-card-label {
+      flex: 0 0 80px;
+      color: #909399;
+    }
+    .user-card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid #f2f6fc;
+    }
+    .user-card-actions .el-button {
+      margin-left: 0;
+      flex: 1 0 40%;
+    }
+  }
+</style>

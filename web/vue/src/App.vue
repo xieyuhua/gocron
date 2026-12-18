@@ -75,7 +75,16 @@ export default {
   .table-scroll {
     width: 100%;
   }
+  .mobile-only {
+    display: none;
+  }
   @media (max-width: 768px) {
+    .desktop-only {
+      display: none !important;
+    }
+    .mobile-only {
+      display: block;
+    }
     *, *::before, *::after {
       box-sizing: border-box;
     }

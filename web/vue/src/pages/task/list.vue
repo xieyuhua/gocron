@@ -71,7 +71,7 @@
       @prev-click="changePage"
       @next-click="changePage">
     </el-pagination>
-    <div class="table-scroll">
+    <div class="table-scroll desktop-only">
     <el-table
       :data="tasks"
       tooltip-effect="dark"
@@ -182,6 +182,45 @@
       </el-table-column>
     </el-table>
     </div>
+    <div class="mobile-only task-cards">
+      <div class="task-card" v-for="item in tasks" :key="item.id">
+        <div class="task-card-head">
+          <span class="task-card-title">{{item.name}}</span>
+          <el-tag size="small" type="info" v-if="item.tag">{{item.tag}}</el-tag>
+        </div>
+        <div class="task-card-row"><span class="task-card-label">任务ID</span><span>{{item.id}}</span></div>
+        <div class="task-card-row"><span class="task-card-label">执行方式</span><span>{{item.protocol | protocolText}}</span></div>
+        <div class="task-card-row"><span class="task-card-label">cron表达式</span><span>{{item.spec || '-'}}</span></div>
+        <div class="task-card-row"><span class="task-card-label">下次执行</span><span>{{item.next_run_time | formatTime}}</span></div>
+        <div class="task-card-row"><span class="task-card-label">任务类型</span><span>{{item.level | formatLevel}}</span></div>
+        <div class="task-card-row" v-if="item.hosts && item.hosts.length">
+          <span class="task-card-label">任务节点</span>
+          <span class="task-card-hosts">
+            <span v-for="h in item.hosts" :key="h.host_id">{{h.alias}} - {{h.name}}:{{h.port}}</span>
+          </span>
+        </div>
+        <div class="task-card-row" v-if="item.command"><span class="task-card-label">命令</span><span class="task-card-command">{{item.command}}</span></div>
+        <div class="task-card-row" v-if="item.remark"><span class="task-card-label">备注</span><span>{{item.remark}}</span></div>
+        <div class="task-card-status" v-if="item.level === 1">
+          <span class="task-card-label">状态</span>
+          <el-switch
+            v-model="item.status"
+            :active-value="1"
+            :inactive-vlaue="0"
+            active-color="#13ce66"
+            inactive-color="#ff4949"
+            :disabled="!isAdmin"
+            @change="changeStatus(item)">
+          </el-switch>
+        </div>
+        <div class="task-card-actions">
+          <el-button size="small" type="primary" v-if="isAdmin" @click="toEdit(item)">编辑</el-button>
+          <el-button size="small" type="success" v-if="isAdmin" @click="runTask(item)">手动执行</el-button>
+          <el-button size="small" type="info" @click="jumpToLog(item)">查看日志</el-button>
+          <el-button size="small" type="danger" v-if="isAdmin" @click="remove(item)">删除</el-button>
+        </div>
+      </div>
+    </div>
   </el-main>
 </el-container>
 </template>
@@ -263,6 +302,9 @@ export default {
         return '否'
       }
       return '是'
+    },
+    protocolText (protocol) {
+      return protocol === 2 ? 'shell' : 'http'
     }
   },
   methods: {
@@ -351,6 +393,66 @@ export default {
     .demo-table-expand .el-form-item {
       display: block;
       width: 100%;
+    }
+    .task-card {
+      background: #fff;
+      border: 1px solid #ebeef5;
+      border-radius: 6px;
+      padding: 12px;
+      margin-bottom: 10px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.06);
+    }
+    .task-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .task-card-title {
+      font-weight: 600;
+      font-size: 15px;
+      word-break: break-all;
+    }
+    .task-card-row {
+      display: flex;
+      font-size: 13px;
+      line-height: 22px;
+      padding: 2px 0;
+      color: #303133;
+    }
+    .task-card-label {
+      flex: 0 0 80px;
+      color: #909399;
+    }
+    .task-card-hosts {
+      display: flex;
+      flex-direction: column;
+    }
+    .task-card-command {
+      word-break: break-all;
+      color: #606266;
+    }
+    .task-card-status {
+      display: flex;
+      align-items: center;
+      font-size: 13px;
+      line-height: 22px;
+      padding: 4px 0;
+    }
+    .task-card-status .task-card-label {
+      color: #909399;
+    }
+    .task-card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid #f2f6fc;
+    }
+    .task-card-actions .el-button {
+      margin-left: 0;
+      flex: 1 0 40%;
     }
   }
 </style>

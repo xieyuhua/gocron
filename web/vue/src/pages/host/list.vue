@@ -32,7 +32,7 @@
         @prev-click="changePage"
         @next-click="changePage">
       </el-pagination>
-      <div class="table-scroll">
+      <div class="table-scroll desktop-only">
       <el-table
         :data="hosts"
         tooltip-effect="dark"
@@ -74,6 +74,23 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
+      <div class="mobile-only host-cards">
+        <div class="host-card" v-for="item in hosts" :key="item.id">
+          <div class="host-card-head">
+            <span class="host-card-title">{{item.alias}}</span>
+            <el-tag size="small" type="info" v-if="item.port">{{item.port}}</el-tag>
+          </div>
+          <div class="host-card-row"><span class="host-card-label">节点ID</span><span>{{item.id}}</span></div>
+          <div class="host-card-row"><span class="host-card-label">主机名</span><span>{{item.name}}</span></div>
+          <div class="host-card-row" v-if="item.remark"><span class="host-card-label">备注</span><span>{{item.remark}}</span></div>
+          <div class="host-card-actions">
+            <el-button size="small" type="success" @click="toTasks(item)">查看任务</el-button>
+            <el-button size="small" type="primary" v-if="isAdmin" @click="toEdit(item)">编辑</el-button>
+            <el-button size="small" type="info" v-if="isAdmin" @click="ping(item)">测试连接</el-button>
+            <el-button size="small" type="danger" v-if="isAdmin" @click="remove(item)">删除</el-button>
+          </div>
+        </div>
       </div>
     </el-main>
   </el-container>
@@ -154,3 +171,49 @@ export default {
   }
 }
 </script>
+<style scoped>
+  @media (max-width: 768px) {
+    .host-card {
+      background: #fff;
+      border: 1px solid #ebeef5;
+      border-radius: 6px;
+      padding: 12px;
+      margin-bottom: 10px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.06);
+    }
+    .host-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .host-card-title {
+      font-weight: 600;
+      font-size: 15px;
+      word-break: break-all;
+    }
+    .host-card-row {
+      display: flex;
+      font-size: 13px;
+      line-height: 22px;
+      padding: 2px 0;
+      color: #303133;
+    }
+    .host-card-label {
+      flex: 0 0 80px;
+      color: #909399;
+    }
+    .host-card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid #f2f6fc;
+    }
+    .host-card-actions .el-button {
+      margin-left: 0;
+      flex: 1 0 40%;
+    }
+  }
+</style>

@@ -65,9 +65,12 @@ export default {
     padding:0;
     margin:0;
   }
+  #main-container > .el-container {
+    padding-top: 5px;
+  }
   #main-container .el-main {
-    height: calc(100vh - 116px);
-    margin:20px 20px 0 20px;
+    height: calc(100vh - 136px);
+    margin: 0 20px 0 20px;
   }
   .el-aside .el-menu {
     height: 100%;
@@ -98,10 +101,13 @@ export default {
       height: auto !important;
       padding: 0 !important;
     }
+    #main-container > .el-container {
+      padding-top: 10px;
+    }
     #main-container .el-main {
       height: auto;
-      min-height: calc(100vh - 116px);
-      margin: 10px 10px 0;
+      min-height: calc(100vh - 136px);
+      margin: 0 10px 0;
       overflow-x: hidden;
     }
     .el-container > .el-main {

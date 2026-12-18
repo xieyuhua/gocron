@@ -37,5 +37,7 @@ rm(path.join(config.build.assetsRoot, config.build.assetsSubDirectory), err => {
       '  Tip: built files are meant to be served over an HTTP server.\n' +
       '  Opening index.html over file:// won\'t work.\n'
     ))
+    // uglifyjs worker 进程可能保持事件循环存活, 显式退出避免构建完成后挂起
+    process.exit(0)
   })
 })

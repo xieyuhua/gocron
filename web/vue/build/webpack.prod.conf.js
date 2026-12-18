@@ -39,7 +39,8 @@ const webpackConfig = merge(baseWebpackConfig, {
         }
       },
       sourceMap: config.build.productionSourceMap,
-      parallel: true
+      // worker-farm 子进程在部分 Node 版本下构建完成后不会退出, 改为单进程压缩
+      parallel: false
     }),
     // extract css into its own file
     new ExtractTextPlugin({

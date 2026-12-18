@@ -387,6 +387,10 @@ export default {
         {
           value: 4,
           label: 'WebHook'
+        },
+        {
+          value: 5,
+          label: '企业微信'
         }
       ],
       hosts: [],

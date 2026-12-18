@@ -53,6 +53,10 @@ func run() {
 			// WebHook
 			webHook := WebHook{}
 			go webHook.Send(msg)
+		case 4:
+			// 企业微信机器人
+			weCom := WeCom{}
+			go weCom.Send(msg)
 		}
 		time.Sleep(1 * time.Second)
 	}

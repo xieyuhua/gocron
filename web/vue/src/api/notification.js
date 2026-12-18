@@ -30,5 +30,11 @@ export default {
   },
   updateWebHook (data, callback) {
     httpClient.post('/system/webhook/update', data, callback)
+  },
+  wecom (callback) {
+    httpClient.get('/system/wecom', {}, callback)
+  },
+  updateWeCom (data, callback) {
+    httpClient.post('/system/wecom/update', data, callback)
   }
 }

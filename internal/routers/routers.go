@@ -123,6 +123,10 @@ func Register(m *macaron.Macaron) {
 			m.Get("", manage.WebHook)
 			m.Post("/update", manage.UpdateWebHook)
 		})
+		m.Group("/wecom", func() {
+			m.Get("", manage.WeCom)
+			m.Post("/update", manage.UpdateWeCom)
+		})
 		m.Get("/login-log", loginlog.Index)
 	})
 

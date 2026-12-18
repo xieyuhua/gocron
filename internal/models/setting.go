@@ -34,12 +34,25 @@ const webhookTemplate = `
   "remark": "{{.Remark}}"
 }
 `
+const weComTemplate = `
+任务ID:  {{.TaskId}}
+任务名称: {{.TaskName}}
+状态:    {{.Status}}
+执行结果: {{.Result}}
+备注: {{.Remark}}
+`
 
 const (
 	SlackCode        = "slack"
 	SlackUrlKey      = "url"
 	SlackTemplateKey = "template"
 	SlackChannelKey  = "channel"
+)
+
+const (
+	WeComCode        = "wecom"
+	WeComUrlKey      = "url"
+	WeComTemplateKey = "template"
 )
 
 const (
@@ -90,6 +103,18 @@ func (setting *Setting) InitBasicField() {
 	setting.Code = WebhookCode
 	setting.Key = WebhookUrlKey
 	setting.Value = ""
+	Db.Insert(setting)
+
+	setting.Id = 0
+	setting.Code = WeComCode
+	setting.Key = WeComUrlKey
+	setting.Value = ""
+	Db.Insert(setting)
+
+	setting.Id = 0
+	setting.Code = WeComCode
+	setting.Key = WeComTemplateKey
+	setting.Value = weComTemplate
 	Db.Insert(setting)
 }
 
@@ -287,6 +312,76 @@ func (setting *Setting) UpdateWebHook(url, template string) error {
 
 	setting.Value = template
 	Db.Cols("value").Update(setting, Setting{Code: WebhookCode, Key: WebhookTemplateKey})
+
+	return nil
+}
+
+// endregion
+
+// region 企业微信机器人配置
+
+type WeCom struct {
+	Url      string `json:"url"`
+	Template string `json:"template"`
+}
+
+func (setting *Setting) WeCom() (WeCom, error) {
+	list := make([]Setting, 0)
+	err := Db.Where("code = ?", WeComCode).Find(&list)
+	weCom := WeCom{}
+	if err != nil {
+		return weCom, err
+	}
+
+	hasUrl, hasTemplate := false, false
+	for _, v := range list {
+		switch v.Key {
+		case WeComUrlKey:
+			weCom.Url = v.Value
+			hasUrl = true
+		case WeComTemplateKey:
+			weCom.Template = v.Value
+			hasTemplate = true
+		}
+	}
+	// 兼容旧版本数据库, 缺少配置项时自动补齐
+	if !hasUrl {
+		Db.Insert(&Setting{Code: WeComCode, Key: WeComUrlKey, Value: ""})
+	}
+	if !hasTemplate {
+		weCom.Template = weComTemplate
+		Db.Insert(&Setting{Code: WeComCode, Key: WeComTemplateKey, Value: weComTemplate})
+	}
+
+	return weCom, err
+}
+
+func (setting *Setting) UpdateWeCom(url, template string) error {
+	updates := map[string]string{
+		WeComUrlKey:      url,
+		WeComTemplateKey: template,
+	}
+	list := make([]Setting, 0)
+	if err := Db.Where("code = ?", WeComCode).Find(&list); err != nil {
+		return err
+	}
+	exists := make(map[string]bool)
+	for _, v := range list {
+		exists[v.Key] = true
+	}
+	for key, value := range updates {
+		if exists[key] {
+			_, err := Db.Cols("value").Update(&Setting{Value: value}, &Setting{Code: WeComCode, Key: key})
+			if err != nil {
+				return err
+			}
+			continue
+		}
+		_, err := Db.Insert(&Setting{Code: WeComCode, Key: key, Value: value})
+		if err != nil {
+			return err
+		}
+	}
 
 	return nil
 }

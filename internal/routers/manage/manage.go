@@ -128,3 +128,27 @@ func UpdateWebHook(ctx *macaron.Context) string {
 }
 
 // endregion
+
+// region 企业微信机器人
+func WeCom(ctx *macaron.Context) string {
+	settingModel := new(models.Setting)
+	weCom, err := settingModel.WeCom()
+	jsonResp := utils.JsonResponse{}
+	if err != nil {
+		logger.Error(err)
+		return jsonResp.Success(utils.SuccessContent, nil)
+	}
+
+	return jsonResp.Success("", weCom)
+}
+
+func UpdateWeCom(ctx *macaron.Context) string {
+	url := ctx.QueryTrim("url")
+	template := ctx.QueryTrim("template")
+	settingModel := new(models.Setting)
+	err := settingModel.UpdateWeCom(url, template)
+
+	return utils.JsonResponseByErr(err)
+}
+
+// endregion

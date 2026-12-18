@@ -449,7 +449,8 @@ func SendNotification(taskModel models.Task, taskResult TaskResult) {
 		// 执行失败才发送通知
 		return
 	}
-	if taskModel.NotifyType != 3 && taskModel.NotifyReceiverId == "" {
+	// webhook、企业微信机器人无需选择通知接收者
+	if taskModel.NotifyType != 3 && taskModel.NotifyType != 4 && taskModel.NotifyReceiverId == "" {
 		return
 	}
 	if taskResult.Err != nil {

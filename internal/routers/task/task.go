@@ -34,7 +34,7 @@ type TaskForm struct {
 	Tag              string
 	Remark           string
 	NotifyStatus     int8 `binding:"In(1,2,3,4)"`
-	NotifyType       int8 `binding:"In(1,2,3,4)"`
+	NotifyType       int8 `binding:"In(1,2,3,4,5)"`
 	NotifyReceiverId string
 	NotifyKeyword    string
 }
@@ -123,7 +123,7 @@ func Store(ctx *macaron.Context, form TaskForm) string {
 	taskModel.Level = form.Level
 	taskModel.DependencyStatus = form.DependencyStatus
 	taskModel.DependencyTaskId = strings.TrimSpace(form.DependencyTaskId)
-	if taskModel.NotifyStatus > 0 && taskModel.NotifyType != 3 && taskModel.NotifyReceiverId == "" {
+	if taskModel.NotifyStatus > 0 && taskModel.NotifyType != 3 && taskModel.NotifyType != 4 && taskModel.NotifyReceiverId == "" {
 		return json.CommonFailure("至少选择一个通知接收者")
 	}
 	taskModel.HttpMethod = form.HttpMethod

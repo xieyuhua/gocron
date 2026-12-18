@@ -52,7 +52,7 @@
         </el-form-item>
         </el-row>
       </el-form>
-      <el-row type="flex" justify="end">
+      <el-row type="flex" justify="end" class="action-row">
         <el-col :span="3">
           <el-button type="danger" v-if="this.$store.getters.user.isAdmin" @click="clearLog">清空日志</el-button>
         </el-col>
@@ -70,6 +70,7 @@
         @prev-click="changePage"
         @next-click="changePage">
       </el-pagination>
+      <div class="table-scroll">
       <el-table
         :data="logs"
         border
@@ -158,6 +159,7 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
       <el-dialog title="任务执行结果" :visible.sync="dialogVisible">
         <div>
           <pre>{{currentTaskResult.command}}</pre>

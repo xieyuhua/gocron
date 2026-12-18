@@ -3,7 +3,7 @@
     <system-sidebar></system-sidebar>
     <el-main>
       <notification-tab></notification-tab>
-      <el-form ref="form" :model="form" :rules="formRules" label-width="150px" style="width: 800px;">
+      <el-form ref="form" :model="form" :rules="formRules" label-width="150px" class="responsive-form" style="width: 800px;">
         <h3>邮件服务器配置</h3>
         <el-row>
           <el-col :span="12">

@@ -5,7 +5,7 @@
       <el-tab-pane label="Slack" name="slack"></el-tab-pane>
       <el-tab-pane label="Webhook" name="webhook"></el-tab-pane>
     </el-tabs>
-    <pre><code style="color:darkgray">
+    <pre class="notify-template-tip"><code style="color:darkgray">
       通知模板支持的变量
 
       TaskId 任务ID
@@ -38,3 +38,11 @@ export default {
   }
 }
 </script>
+
+<style scoped>
+  .notify-template-tip {
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-x: auto;
+  }
+</style>

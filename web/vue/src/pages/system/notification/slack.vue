@@ -3,7 +3,7 @@
     <system-sidebar></system-sidebar>
     <el-main>
       <notification-tab></notification-tab>
-      <el-form ref="form" :model="form" :rules="formRules" label-width="180px" style="width: 700px;">
+      <el-form ref="form" :model="form" :rules="formRules" label-width="180px" class="responsive-form" style="width: 700px;">
         <el-form-item label="Slack Webhook URL" prop="url">
           <el-input v-model="form.url"></el-input>
         </el-form-item>

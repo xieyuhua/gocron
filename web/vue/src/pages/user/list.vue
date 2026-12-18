@@ -1,7 +1,7 @@
 <template>
   <el-container>
     <el-main>
-      <el-row type="flex" justify="end">
+      <el-row type="flex" justify="end" class="action-row">
         <el-col :span="2">
           <el-button type="primary"  @click="toEdit(null)">新增</el-button>
         </el-col>
@@ -19,6 +19,7 @@
         @prev-click="changePage"
         @next-click="changePage">
       </el-pagination>
+      <div class="table-scroll">
       <el-table
         :data="users"
         tooltip-effect="dark"
@@ -65,6 +66,7 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
     </el-main>
   </el-container>
 </template>

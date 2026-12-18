@@ -53,7 +53,7 @@
         </el-form-item>
       </el-row>
     </el-form>
-    <el-row type="flex" justify="end">
+    <el-row type="flex" justify="end" class="action-row">
       <el-col :span="2">
         <el-button type="primary" @click="toEdit(null)" v-if="this.$store.getters.user.isAdmin">新增</el-button>
       </el-col>
@@ -71,6 +71,7 @@
       @prev-click="changePage"
       @next-click="changePage">
     </el-pagination>
+    <div class="table-scroll">
     <el-table
       :data="tasks"
       tooltip-effect="dark"
@@ -180,6 +181,7 @@
         </template>
       </el-table-column>
     </el-table>
+    </div>
   </el-main>
 </el-container>
 </template>
@@ -344,5 +346,11 @@ export default {
     margin-right: 0;
     margin-bottom: 0;
     width: 50%;
+  }
+  @media (max-width: 768px) {
+    .demo-table-expand .el-form-item {
+      display: block;
+      width: 100%;
+    }
   }
 </style>

@@ -10,14 +10,14 @@
         <el-form ref="form" :model="form" label-width="80px"
         :rules="formRules">
           <el-form-item label="用户名" prop="username" >
-            <el-col :span="16">
+            <el-col :span="24">
               <el-input v-model.trim="form.username"
                         placeholder="请输入用户名或邮箱">
               </el-input>
             </el-col>
           </el-form-item>
           <el-form-item label="密码" prop="password">
-            <el-col :span="16">
+            <el-col :span="24">
               <el-input v-model.trim="form.password" type="password" placeholder="请输入密码"></el-input>
             </el-col>
           </el-form-item>

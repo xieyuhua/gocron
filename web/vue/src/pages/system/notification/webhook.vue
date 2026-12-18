@@ -3,7 +3,7 @@
     <system-sidebar></system-sidebar>
     <el-main>
       <notification-tab></notification-tab>
-      <el-form ref="form" :model="form" :rules="formRules" label-width="100px" style="width: 700px;">
+      <el-form ref="form" :model="form" :rules="formRules" label-width="100px" class="responsive-form" style="width: 700px;">
         <el-alert
           title="通知内容推送到指定URL, POST请求, 设置Header[ Content-Type: application/json]"
           type="info"

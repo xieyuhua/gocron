@@ -44,8 +44,13 @@ export default {
   [v-cloak] {
     display: none !important;
   }
+  html, body {
+    width: 100%;
+    min-height: 100%;
+  }
   body {
     margin:0;
+    -webkit-text-size-adjust: 100%;
   }
   .el-header {
     padding:0;
@@ -66,5 +71,126 @@ export default {
   }
   .el-aside .el-menu {
     height: 100%;
+  }
+  .table-scroll {
+    width: 100%;
+  }
+  @media (max-width: 768px) {
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+    .el-container:not(.is-vertical) {
+      flex-direction: column;
+    }
+    .el-header {
+      height: auto !important;
+    }
+    .el-footer {
+      height: auto !important;
+      padding: 0 !important;
+    }
+    #main-container .el-main {
+      height: auto;
+      min-height: calc(100vh - 116px);
+      margin: 10px 10px 0;
+      overflow-x: hidden;
+    }
+    .el-container > .el-main {
+      min-width: 0;
+    }
+    .el-aside {
+      width: 100% !important;
+    }
+    .el-aside .el-menu {
+      display: flex;
+      height: auto;
+      border-right: none;
+    }
+    .el-aside .el-menu-item {
+      flex: 1;
+      height: 44px;
+      line-height: 44px;
+      padding: 0 10px !important;
+      text-align: center;
+    }
+    .el-form .el-col {
+      width: 100% !important;
+      float: none;
+    }
+    .el-form .el-select {
+      width: 100%;
+    }
+    .el-form-item__label {
+      float: none !important;
+      display: block;
+      width: auto !important;
+      text-align: left !important;
+      padding: 0 0 4px 0 !important;
+      line-height: 20px !important;
+    }
+    .el-form-item__content {
+      margin-left: 0 !important;
+    }
+    .el-form--inline .el-form-item {
+      display: block;
+      width: 100%;
+      margin-right: 0;
+    }
+    .el-form--inline .el-form-item__content {
+      display: block;
+      width: 100%;
+    }
+    .el-form--inline .el-input,
+    .el-form--inline .el-select {
+      width: 100%;
+    }
+    .el-dialog {
+      width: 90% !important;
+      margin-top: 8vh !important;
+    }
+    .responsive-form {
+      width: 100% !important;
+      max-width: 100% !important;
+    }
+    .el-dialog .el-col {
+      width: 100% !important;
+      float: none;
+    }
+    .el-message-box {
+      width: 85% !important;
+      max-width: 420px;
+    }
+    .el-pagination {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      white-space: normal;
+      padding: 8px 0;
+    }
+    .el-pagination__sizes,
+    .el-pagination__total {
+      margin: 2px 0;
+    }
+    .table-scroll {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    .table-scroll .el-table {
+      min-width: 768px;
+    }
+    .action-row .el-col {
+      width: auto !important;
+      flex: none;
+    }
+    .action-row .el-col + .el-col {
+      margin-left: 8px;
+    }
+    .action-row .el-button + .el-button {
+      margin-left: 0;
+    }
+    .el-tag {
+      margin: 0 6px 6px 0;
+    }
   }
 </style>

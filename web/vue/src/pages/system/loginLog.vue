@@ -12,6 +12,7 @@
         @prev-click="changePage"
         @next-click="changePage">
       </el-pagination>
+      <div class="table-scroll">
       <el-table
         :data="logs"
         border
@@ -37,6 +38,7 @@
           </template>
         </el-table-column>
       </el-table>
+      </div>
     </el-main>
   </el-container>
 </template>

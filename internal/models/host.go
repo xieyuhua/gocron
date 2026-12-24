@@ -74,8 +74,22 @@ func (host *Host) AllList() ([]Host, error) {
 
 func (host *Host) Total(params CommonMap) (int64, error) {
 	session := Db.NewSession()
+	defer session.Close()
 	host.parseWhere(session, params)
 	return session.Count(host)
+}
+
+// CountByIds 统计存在的主机数量, 用于校验主机ID是否有效
+func (host *Host) CountByIds(ids []int) (int64, error) {
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	values := make([]interface{}, len(ids))
+	for i, id := range ids {
+		values[i] = id
+	}
+
+	return Db.In("id", values...).Count(host)
 }
 
 // 解析where
@@ -83,12 +97,10 @@ func (host *Host) parseWhere(session *xorm.Session, params CommonMap) {
 	if len(params) == 0 {
 		return
 	}
-	id, ok := params["Id"]
-	if ok && id.(int) > 0 {
+	if id := getIntParam(params, "Id"); id > 0 {
 		session.And("id = ?", id)
 	}
-	name, ok := params["Name"]
-	if ok && name.(string) != "" {
+	if name := getStringParam(params, "Name"); name != "" {
 		session.And("name = ?", name)
 	}
 }

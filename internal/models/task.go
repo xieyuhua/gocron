@@ -2,6 +2,7 @@ package models
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 
@@ -144,17 +145,27 @@ func (task *Task) ActiveListByHostId(hostId int16) ([]Task, error) {
 }
 
 func (task *Task) setHostsForTasks(tasks []Task) ([]Task, error) {
-	taskHostModel := new(TaskHost)
-	var err error
+	if len(tasks) == 0 {
+		return tasks, nil
+	}
+	taskIds := make([]int, len(tasks))
 	for i, value := range tasks {
-		taskHostDetails, err := taskHostModel.GetHostIdsByTaskId(value.Id)
-		if err != nil {
-			return nil, err
+		taskIds[i] = value.Id
+	}
+	taskHostModel := new(TaskHost)
+	hostMap, err := taskHostModel.GetHostIdsByTaskIds(taskIds)
+	if err != nil {
+		return nil, err
+	}
+	for i := range tasks {
+		hosts := hostMap[tasks[i].Id]
+		if hosts == nil {
+			hosts = make([]TaskHostDetail, 0)
 		}
-		tasks[i].Hosts = taskHostDetails
+		tasks[i].Hosts = hosts
 	}
 
-	return tasks, err
+	return tasks, nil
 }
 
 // 判断任务名称是否存在
@@ -169,7 +180,8 @@ func (task *Task) NameExist(name string, id int) (bool, error) {
 }
 
 func (task *Task) GetStatus(id int) (Status, error) {
-	exist, err := Db.Id(id).Get(task)
+	t := Task{}
+	exist, err := Db.Id(id).Get(&t)
 	if err != nil {
 		return 0, err
 	}
@@ -177,7 +189,12 @@ func (task *Task) GetStatus(id int) (Status, error) {
 		return 0, errors.New("not exist")
 	}
 
-	return task.Status, nil
+	return t.Status, nil
+}
+
+// Exist 判断任务是否存在
+func (task *Task) Exist(id int) (bool, error) {
+	return Db.Id(id).Exist(task)
 }
 
 func (task *Task) Detail(id int) (Task, error) {
@@ -214,15 +231,21 @@ func (task *Task) GetDependencyTaskList(ids string) ([]Task, error) {
 	if ids == "" {
 		return list, nil
 	}
-	idList := strings.Split(ids, ",")
-	taskIds := make([]interface{}, len(idList))
-	for i, v := range idList {
-		taskIds[i] = v
+	taskIds := make([]interface{}, 0)
+	for _, v := range strings.Split(ids, ",") {
+		id, err := strconv.Atoi(strings.TrimSpace(v))
+		if err != nil || id <= 0 {
+			continue
+		}
+		taskIds = append(taskIds, id)
+	}
+	if len(taskIds) == 0 {
+		return list, nil
 	}
 	fields := "t.*"
 	err := Db.Alias("t").
 		Where("t.level = ?", TaskLevelChild).
-		In("t.id", taskIds).
+		In("t.id", taskIds...).
 		Cols(fields).
 		Find(&list)
 
@@ -236,11 +259,8 @@ func (task *Task) GetDependencyTaskList(ids string) ([]Task, error) {
 func (task *Task) Total(params CommonMap) (int64, error) {
 	session := Db.Alias("t").Join("LEFT", taskHostTableName(), "t.id = th.task_id")
 	task.parseWhere(session, params)
-	list := make([]Task, 0)
 
-	err := session.GroupBy("t.id").Find(&list)
-
-	return int64(len(list)), err
+	return session.Distinct("t.id").Count(new(Task))
 }
 
 // 解析where
@@ -248,29 +268,25 @@ func (task *Task) parseWhere(session *xorm.Session, params CommonMap) {
 	if len(params) == 0 {
 		return
 	}
-	id, ok := params["Id"]
-	if ok && id.(int) > 0 {
+	if id := getIntParam(params, "Id"); id > 0 {
 		session.And("t.id = ?", id)
 	}
-	hostId, ok := params["HostId"]
-	if ok && hostId.(int) > 0 {
+	if hostId := getIntParam(params, "HostId"); hostId > 0 {
 		session.And("th.host_id = ?", hostId)
 	}
-	name, ok := params["Name"]
-	if ok && name.(string) != "" {
-		session.And("t.name LIKE ?", "%"+name.(string)+"%").Or("t.command LIKE ?", "%"+name.(string)+"%").Or("t.spec LIKE ?", "%"+name.(string)+"%")
+	if name := strings.TrimSpace(getStringParam(params, "Name")); name != "" {
+		like := "%" + name + "%"
+		session.And("(t.name LIKE ? OR t.command LIKE ? OR t.spec LIKE ?)", like, like, like)
 	}
-	protocol, ok := params["Protocol"]
-	if ok && protocol.(int) > 0 {
-		session.And("protocol = ?", protocol)
+	if protocol := getIntParam(params, "Protocol"); protocol > 0 {
+		session.And("t.protocol = ?", protocol)
 	}
-	status, ok := params["Status"]
-	if ok && status.(int) > -1 {
-		session.And("status = ?", status)
+	if hasParam(params, "Status") {
+		if status := getIntParam(params, "Status"); status > -1 {
+			session.And("t.status = ?", status)
+		}
 	}
-
-	tag, ok := params["Tag"]
-	if ok && tag.(string) != "" {
-		session.And("tag = ? ", tag)
+	if tag := strings.TrimSpace(getStringParam(params, "Tag")); tag != "" {
+		session.And("t.tag = ?", tag)
 	}
 }

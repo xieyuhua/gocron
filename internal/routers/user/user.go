@@ -2,6 +2,9 @@ package user
 
 import (
 	"errors"
+	"fmt"
+	"math"
+	"net/mail"
 	"strings"
 	"time"
 
@@ -15,6 +18,22 @@ import (
 )
 
 const tokenDuration = 4 * time.Hour
+
+const (
+	minPasswordLength = 6
+	maxPasswordLength = 64
+)
+
+func validatePassword(password string) error {
+	if len(password) < minPasswordLength {
+		return fmt.Errorf("密码长度不能少于%d位", minPasswordLength)
+	}
+	if len(password) > maxPasswordLength {
+		return fmt.Errorf("密码长度不能超过%d位", maxPasswordLength)
+	}
+
+	return nil
+}
 
 // UserForm 用户表单
 type UserForm struct {
@@ -79,6 +98,22 @@ func Store(ctx *macaron.Context, form UserForm) string {
 	form.Password = strings.TrimSpace(form.Password)
 	form.ConfirmPassword = strings.TrimSpace(form.ConfirmPassword)
 	json := utils.JsonResponse{}
+	if form.Id < 0 {
+		return json.CommonFailure("参数错误")
+	}
+	if form.Name == "" {
+		return json.CommonFailure("用户名不能为空")
+	}
+	addr, err := mail.ParseAddress(form.Email)
+	if err != nil || addr.Address != form.Email {
+		return json.CommonFailure("邮箱格式不正确")
+	}
+	if form.IsAdmin != 0 && form.IsAdmin != 1 {
+		return json.CommonFailure("角色参数错误")
+	}
+	if form.Status != models.Enabled && form.Status != models.Disabled {
+		return json.CommonFailure("状态参数错误")
+	}
 	userModel := models.User{}
 	nameExists, err := userModel.UsernameExists(form.Name, form.Id)
 	if err != nil {
@@ -105,6 +140,14 @@ func Store(ctx *macaron.Context, form UserForm) string {
 		}
 		if form.Password != form.ConfirmPassword {
 			return json.CommonFailure("两次密码输入不一致")
+		}
+		if err := validatePassword(form.Password); err != nil {
+			return json.CommonFailure(err.Error())
+		}
+	} else {
+		exist := new(models.User)
+		if err := exist.Find(form.Id); err != nil || exist.Id == 0 {
+			return json.CommonFailure("用户不存在")
 		}
 	}
 	userModel.Name = form.Name
@@ -137,8 +180,13 @@ func Store(ctx *macaron.Context, form UserForm) string {
 func Remove(ctx *macaron.Context) string {
 	id := ctx.ParamsInt(":id")
 	json := utils.JsonResponse{}
-
+	if id <= 0 {
+		return json.CommonFailure("参数错误")
+	}
 	userModel := new(models.User)
+	if err := userModel.Find(id); err != nil || userModel.Id == 0 {
+		return json.CommonFailure("用户不存在")
+	}
 	_, err := userModel.Delete(id)
 	if err != nil {
 		return json.CommonFailure(utils.FailureContent, err)
@@ -157,11 +205,17 @@ func Disable(ctx *macaron.Context) string {
 	return changeStatus(ctx, models.Disabled)
 }
 
-// 改变任务状态
+// 改变用户状态
 func changeStatus(ctx *macaron.Context, status models.Status) string {
 	id := ctx.ParamsInt(":id")
 	json := utils.JsonResponse{}
+	if id <= 0 {
+		return json.CommonFailure("参数错误")
+	}
 	userModel := new(models.User)
+	if err := userModel.Find(id); err != nil || userModel.Id == 0 {
+		return json.CommonFailure("用户不存在")
+	}
 	_, err := userModel.Update(id, models.CommonMap{
 		"status": status,
 	})
@@ -184,10 +238,19 @@ func UpdatePassword(ctx *macaron.Context) string {
 	if newPassword != confirmNewPassword {
 		return json.CommonFailure("两次输入密码不一致")
 	}
+	if err := validatePassword(newPassword); err != nil {
+		return json.CommonFailure(err.Error())
+	}
+	if id <= 0 {
+		return json.CommonFailure("参数错误")
+	}
 	userModel := new(models.User)
-	_, err := userModel.UpdatePassword(id, newPassword)
+	affected, err := userModel.UpdatePassword(id, newPassword)
 	if err != nil {
 		return json.CommonFailure("修改失败")
+	}
+	if affected == 0 {
+		return json.CommonFailure("用户不存在")
 	}
 
 	return json.Success("修改成功", nil)
@@ -208,13 +271,19 @@ func UpdateMyPassword(ctx *macaron.Context) string {
 	if oldPassword == newPassword {
 		return json.CommonFailure("原密码与新密码不能相同")
 	}
+	if err := validatePassword(newPassword); err != nil {
+		return json.CommonFailure(err.Error())
+	}
 	userModel := new(models.User)
 	if !userModel.Match(Username(ctx), oldPassword) {
 		return json.CommonFailure("原密码输入错误")
 	}
-	_, err := userModel.UpdatePassword(Uid(ctx), newPassword)
+	affected, err := userModel.UpdatePassword(Uid(ctx), newPassword)
 	if err != nil {
 		return json.CommonFailure("修改失败")
+	}
+	if affected == 0 {
+		return json.CommonFailure("用户不存在")
 	}
 
 	return json.Success("修改成功", nil)
@@ -230,6 +299,7 @@ func ValidateLogin(ctx *macaron.Context) string {
 	}
 	userModel := new(models.User)
 	if !userModel.Match(username, password) {
+		logger.Warnf("用户登录失败#用户名-%s#IP-%s", username, ctx.RemoteAddr())
 		return json.CommonFailure("用户名或密码错误")
 	}
 	loginLogModel := new(models.LoginLog)
@@ -319,20 +389,85 @@ func RestoreToken(ctx *macaron.Context) error {
 	if authToken == "" {
 		return nil
 	}
-	token, err := jwt.Parse(authToken, func(*jwt.Token) (interface{}, error) {
+	claims, err := parseAuthToken(authToken)
+	if err != nil {
+		logger.Warnf("解析认证token失败: %s", err.Error())
+		return err
+	}
+	uid, ok := parseIntClaim(claims["uid"])
+	if !ok || uid <= 0 {
+		return errors.New("invalid uid")
+	}
+	isAdmin, ok := parseIntClaim(claims["is_admin"])
+	if !ok || (isAdmin != 0 && isAdmin != 1) {
+		return errors.New("invalid is_admin")
+	}
+	username, ok := claims["username"].(string)
+	if !ok || username == "" {
+		return errors.New("invalid username")
+	}
+	// 用户被删除或禁用后token应立即失效, 同时以数据库中的最新角色为准
+	if models.Db != nil && app.Setting != nil {
+		userModel := new(models.User)
+		if err := userModel.Find(uid); err != nil {
+			return err
+		}
+		if userModel.Id == 0 {
+			return errors.New("user not found")
+		}
+		if userModel.Status != models.Enabled {
+			return errors.New("user disabled")
+		}
+		username = userModel.Name
+		isAdmin = 0
+		if userModel.IsAdmin != 0 {
+			isAdmin = 1
+		}
+	}
+	ctx.Data["uid"] = uid
+	ctx.Data["username"] = username
+	ctx.Data["is_admin"] = isAdmin
+
+	return nil
+}
+
+func parseAuthToken(authToken string) (jwt.MapClaims, error) {
+	token, err := jwt.Parse(authToken, func(token *jwt.Token) (interface{}, error) {
+		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
+			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
+		}
+
 		return []byte(app.Setting.AuthSecret), nil
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
-
+	if !token.Valid {
+		return nil, errors.New("invalid token")
+	}
 	claims, ok := token.Claims.(jwt.MapClaims)
 	if !ok {
-		return errors.New("invalid claims")
+		return nil, errors.New("invalid claims")
 	}
-	ctx.Data["uid"] = int(claims["uid"].(float64))
-	ctx.Data["username"] = claims["username"]
-	ctx.Data["is_admin"] = int(claims["is_admin"].(float64))
 
-	return nil
+	return claims, nil
+}
+
+func parseIntClaim(value interface{}) (int, bool) {
+	switch v := value.(type) {
+	case float64:
+		if math.Trunc(v) != v || v > math.MaxInt32 || v < math.MinInt32 {
+			return 0, false
+		}
+		return int(v), true
+	case int:
+		return v, true
+	case int64:
+		if v > math.MaxInt32 || v < math.MinInt32 {
+			return 0, false
+		}
+		return int(v), true
+	default:
+		return 0, false
+	}
 }

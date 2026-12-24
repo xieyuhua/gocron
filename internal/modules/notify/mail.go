@@ -20,7 +20,6 @@ type Mail struct {
 func (mail *Mail) Send(msg Message) {
 	model := new(models.Setting)
 	mailSetting, err := model.Mail()
-	logger.Debugf("%+v", mailSetting)
 	if err != nil {
 		logger.Error("#mail#从数据库获取mail配置失败", err)
 		return
@@ -41,14 +40,19 @@ func (mail *Mail) Send(msg Message) {
 		logger.Error("#mail#Password为空")
 		return
 	}
-	msg["content"] = parseNotifyTemplate(mailSetting.Template, msg)
 	toUsers := mail.getActiveMailUsers(mailSetting, msg)
-	mail.send(mailSetting, toUsers, msg)
+	if len(toUsers) == 0 {
+		logger.Warnf("#mail#未匹配到通知接收人#task_receiver_id-%s", msg.String("task_receiver_id"))
+		return
+	}
+	message := msg.Clone()
+	message["content"] = parseNotifyTemplate(mailSetting.Template, message)
+	mail.send(mailSetting, toUsers, message)
 }
 
 func (mail *Mail) send(mailSetting models.Mail, toUsers []string, msg Message) {
-	body := msg["content"].(string)
-	body = strings.Replace(body, "\n", "<br>", -1)
+	body := msg.String("content")
+	body = strings.ReplaceAll(body, "\n", "<br>")
 	gomailMessage := gomail.NewMessage()
 	gomailMessage.SetHeader("From", mailSetting.User)
 	gomailMessage.SetHeader("To", toUsers...)
@@ -57,25 +61,23 @@ func (mail *Mail) send(mailSetting models.Mail, toUsers []string, msg Message) {
 	mailer := gomail.NewDialer(mailSetting.Host, mailSetting.Port,
 		mailSetting.User, mailSetting.Password)
 	maxTimes := 3
-	i := 0
-	for i < maxTimes {
+	for i := 0; i < maxTimes; i++ {
 		err := mailer.DialAndSend(gomailMessage)
 		if err == nil {
-			break
+			return
 		}
-		i += 1
-		time.Sleep(2 * time.Second)
-		if i < maxTimes {
-			logger.Errorf("mail#发送消息失败#%s#消息内容-%s", err.Error(), msg["content"])
+		logger.Errorf("#mail#发送消息失败#第%d次尝试#%s", i+1, err.Error())
+		if i < maxTimes-1 {
+			time.Sleep(2 * time.Second)
 		}
 	}
 }
 
 func (mail *Mail) getActiveMailUsers(mailSetting models.Mail, msg Message) []string {
-	taskReceiverIds := strings.Split(msg["task_receiver_id"].(string), ",")
-	users := []string{}
+	taskReceiverIds := strings.Split(msg.String("task_receiver_id"), ",")
+	users := make([]string, 0, len(mailSetting.MailUsers))
 	for _, v := range mailSetting.MailUsers {
-		if utils.InStringSlice(taskReceiverIds, strconv.Itoa(v.Id)) {
+		if utils.InStringSlice(taskReceiverIds, strconv.Itoa(v.Id)) && v.Email != "" {
 			users = append(users, v.Email)
 		}
 	}

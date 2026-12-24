@@ -1,7 +1,7 @@
 package host
 
 import (
-	"fmt"
+	"net"
 	"strconv"
 	"strings"
 
@@ -22,18 +22,19 @@ const testConnectionTimeout = 5
 
 // Index 主机列表
 func Index(ctx *macaron.Context) string {
+	jsonResp := utils.JsonResponse{}
 	hostModel := new(models.Host)
 	queryParams := parseQueryParams(ctx)
 	total, err := hostModel.Total(queryParams)
 	if err != nil {
 		logger.Error(err)
+		return jsonResp.CommonFailure("获取主机列表失败", err)
 	}
 	hosts, err := hostModel.List(queryParams)
 	if err != nil {
 		logger.Error(err)
+		return jsonResp.CommonFailure("获取主机列表失败", err)
 	}
-
-	jsonResp := utils.JsonResponse{}
 
 	return jsonResp.Success(utils.SuccessContent, map[string]interface{}{
 		"total": total,
@@ -43,14 +44,14 @@ func Index(ctx *macaron.Context) string {
 
 // All 获取所有主机
 func All(ctx *macaron.Context) string {
+	jsonResp := utils.JsonResponse{}
 	hostModel := new(models.Host)
 	hostModel.PageSize = -1
 	hosts, err := hostModel.List(models.CommonMap{})
 	if err != nil {
 		logger.Error(err)
+		return jsonResp.CommonFailure("获取主机列表失败", err)
 	}
-
-	jsonResp := utils.JsonResponse{}
 
 	return jsonResp.Success(utils.SuccessContent, hosts)
 }
@@ -73,7 +74,7 @@ type HostForm struct {
 	Id     int16
 	Name   string `binding:"Required;MaxSize(64)"`
 	Alias  string `binding:"Required;MaxSize(32)"`
-	Port   int    `binding:"Required;Range(1-65535)"`
+	Port   int    `binding:"Required;Range(1,65535)"`
 	Remark string
 }
 
@@ -84,12 +85,21 @@ func (f HostForm) Error(ctx *macaron.Context, errs binding.Errors) {
 	}
 	json := utils.JsonResponse{}
 	content := json.CommonFailure("表单验证失败, 请检测输入")
-	ctx.Write([]byte(content))
+	ctx.Resp.Write([]byte(content))
 }
 
 // Store 保存、修改主机信息
 func Store(ctx *macaron.Context, form HostForm) string {
 	json := utils.JsonResponse{}
+	form.Name = strings.TrimSpace(form.Name)
+	form.Alias = strings.TrimSpace(form.Alias)
+	form.Remark = strings.TrimSpace(form.Remark)
+	if form.Id < 0 {
+		return json.CommonFailure("参数错误")
+	}
+	if form.Name == "" {
+		return json.CommonFailure("主机名不能为空")
+	}
 	hostModel := new(models.Host)
 	id := form.Id
 	nameExist, err := hostModel.NameExists(form.Name, form.Id)
@@ -100,30 +110,32 @@ func Store(ctx *macaron.Context, form HostForm) string {
 		return json.CommonFailure("主机名已存在")
 	}
 
-	hostModel.Name = strings.TrimSpace(form.Name)
-	hostModel.Alias = strings.TrimSpace(form.Alias)
+	hostModel.Name = form.Name
+	hostModel.Alias = form.Alias
 	hostModel.Port = form.Port
-	hostModel.Remark = strings.TrimSpace(form.Remark)
-	isCreate := false
-	oldHostModel := new(models.Host)
-	err = oldHostModel.Find(int(id))
-	if err != nil {
-		return json.CommonFailure("主机不存在")
+	hostModel.Remark = form.Remark
+	isCreate := id == 0
+	var oldHostModel *models.Host
+	if !isCreate {
+		oldHostModel = new(models.Host)
+		err = oldHostModel.Find(int(id))
+		if err != nil || oldHostModel.Id == 0 {
+			return json.CommonFailure("主机不存在")
+		}
 	}
 
-	if id > 0 {
-		_, err = hostModel.UpdateBean(id)
-	} else {
-		isCreate = true
+	if isCreate {
 		id, err = hostModel.Create()
+	} else {
+		_, err = hostModel.UpdateBean(id)
 	}
 	if err != nil {
 		return json.CommonFailure("保存失败", err)
 	}
 
 	if !isCreate {
-		oldAddr := fmt.Sprintf("%s:%d", oldHostModel.Name, oldHostModel.Port)
-		newAddr := fmt.Sprintf("%s:%d", hostModel.Name, hostModel.Port)
+		oldAddr := net.JoinHostPort(oldHostModel.Name, strconv.Itoa(oldHostModel.Port))
+		newAddr := net.JoinHostPort(hostModel.Name, strconv.Itoa(hostModel.Port))
 		if oldAddr != newAddr {
 			grpcpool.Pool.Release(oldAddr)
 		}
@@ -143,7 +155,7 @@ func Store(ctx *macaron.Context, form HostForm) string {
 func Remove(ctx *macaron.Context) string {
 	id, err := strconv.Atoi(ctx.Params(":id"))
 	json := utils.JsonResponse{}
-	if err != nil {
+	if err != nil || id <= 0 || id > 32767 {
 		return json.CommonFailure("参数错误", err)
 	}
 	taskHostModel := new(models.TaskHost)
@@ -157,7 +169,7 @@ func Remove(ctx *macaron.Context) string {
 
 	hostModel := new(models.Host)
 	err = hostModel.Find(int(id))
-	if err != nil {
+	if err != nil || hostModel.Id == 0 {
 		return json.CommonFailure("主机不存在")
 	}
 
@@ -166,7 +178,7 @@ func Remove(ctx *macaron.Context) string {
 		return json.CommonFailure("操作失败", err)
 	}
 
-	addr := fmt.Sprintf("%s:%d", hostModel.Name, hostModel.Port)
+	addr := net.JoinHostPort(hostModel.Name, strconv.Itoa(hostModel.Port))
 	grpcpool.Pool.Release(addr)
 
 	return json.Success("操作成功", nil)

@@ -2,6 +2,8 @@ package models
 
 import (
 	"encoding/json"
+
+	"github.com/ouqiang/gocron/internal/modules/logger"
 )
 
 type Setting struct {
@@ -69,53 +71,56 @@ const (
 )
 
 // 初始化基本字段 邮件、slack等
-func (setting *Setting) InitBasicField() {
-	setting.Code = SlackCode
-	setting.Key = SlackUrlKey
-	setting.Value = ""
-	Db.Insert(setting)
-	setting.Id = 0
+func (setting *Setting) InitBasicField() error {
+	items := []Setting{
+		{Code: SlackCode, Key: SlackUrlKey, Value: ""},
+		{Code: SlackCode, Key: SlackTemplateKey, Value: slackTemplate},
+		{Code: MailCode, Key: MailServerKey, Value: ""},
+		{Code: MailCode, Key: MailTemplateKey, Value: emailTemplate},
+		{Code: WebhookCode, Key: WebhookTemplateKey, Value: webhookTemplate},
+		{Code: WebhookCode, Key: WebhookUrlKey, Value: ""},
+		{Code: WeComCode, Key: WeComUrlKey, Value: ""},
+		{Code: WeComCode, Key: WeComTemplateKey, Value: weComTemplate},
+	}
+	for i := range items {
+		if _, err := Db.Insert(&items[i]); err != nil {
+			return err
+		}
+	}
 
-	setting.Code = SlackCode
-	setting.Key = SlackTemplateKey
-	setting.Value = slackTemplate
-	Db.Insert(setting)
-	setting.Id = 0
+	return nil
+}
 
-	setting.Code = MailCode
-	setting.Key = MailServerKey
-	setting.Value = ""
-	Db.Insert(setting)
-	setting.Id = 0
+// updateValues 事务内幂等更新配置项, 不存在则插入
+func (setting *Setting) updateValues(code string, values map[string]string) error {
+	session := Db.NewSession()
+	defer session.Close()
+	if err := session.Begin(); err != nil {
+		return err
+	}
+	for key, value := range values {
+		exists, err := session.Exist(&Setting{Code: code, Key: key})
+		if err != nil {
+			session.Rollback()
+			return err
+		}
+		if exists {
+			if _, err := session.Cols("value").Update(&Setting{Value: value}, &Setting{Code: code, Key: key}); err != nil {
+				session.Rollback()
+				return err
+			}
+			continue
+		}
+		if _, err := session.Insert(&Setting{Code: code, Key: key, Value: value}); err != nil {
+			session.Rollback()
+			return err
+		}
+	}
+	if err := session.Commit(); err != nil {
+		return err
+	}
 
-	setting.Code = MailCode
-	setting.Key = MailTemplateKey
-	setting.Value = emailTemplate
-	Db.Insert(setting)
-	setting.Id = 0
-
-	setting.Code = WebhookCode
-	setting.Key = WebhookTemplateKey
-	setting.Value = webhookTemplate
-	Db.Insert(setting)
-	setting.Id = 0
-
-	setting.Code = WebhookCode
-	setting.Key = WebhookUrlKey
-	setting.Value = ""
-	Db.Insert(setting)
-
-	setting.Id = 0
-	setting.Code = WeComCode
-	setting.Key = WeComUrlKey
-	setting.Value = ""
-	Db.Insert(setting)
-
-	setting.Id = 0
-	setting.Code = WeComCode
-	setting.Key = WeComTemplateKey
-	setting.Value = weComTemplate
-	Db.Insert(setting)
+	return nil
 }
 
 // region slack配置
@@ -160,14 +165,10 @@ func (setting *Setting) formatSlack(list []Setting, slack *Slack) {
 }
 
 func (setting *Setting) UpdateSlack(url, template string) error {
-	setting.Value = url
-
-	Db.Cols("value").Update(setting, Setting{Code: SlackCode, Key: SlackUrlKey})
-
-	setting.Value = template
-	Db.Cols("value").Update(setting, Setting{Code: SlackCode, Key: SlackTemplateKey})
-
-	return nil
+	return setting.updateValues(SlackCode, map[string]string{
+		SlackUrlKey:      url,
+		SlackTemplateKey: template,
+	})
 }
 
 // 创建slack渠道
@@ -229,13 +230,18 @@ func (setting *Setting) Mail() (Mail, error) {
 }
 
 func (setting *Setting) formatMail(list []Setting, mail *Mail) {
-	mailUser := MailUser{}
 	for _, v := range list {
 		switch v.Key {
 		case MailServerKey:
-			json.Unmarshal([]byte(v.Value), mail)
+			if err := json.Unmarshal([]byte(v.Value), mail); err != nil {
+				logger.Warnf("#setting#解析邮件服务配置失败#%s", err.Error())
+			}
 		case MailUserKey:
-			json.Unmarshal([]byte(v.Value), &mailUser)
+			mailUser := MailUser{}
+			if err := json.Unmarshal([]byte(v.Value), &mailUser); err != nil {
+				logger.Warnf("#setting#解析邮件用户配置失败#%s", err.Error())
+				continue
+			}
 			mailUser.Id = v.Id
 			mail.MailUsers = append(mail.MailUsers, mailUser)
 		case MailTemplateKey:
@@ -246,13 +252,10 @@ func (setting *Setting) formatMail(list []Setting, mail *Mail) {
 }
 
 func (setting *Setting) UpdateMail(config, template string) error {
-	setting.Value = config
-	Db.Cols("value").Update(setting, Setting{Code: MailCode, Key: MailServerKey})
-
-	setting.Value = template
-	Db.Cols("value").Update(setting, Setting{Code: MailCode, Key: MailTemplateKey})
-
-	return nil
+	return setting.updateValues(MailCode, map[string]string{
+		MailServerKey:   config,
+		MailTemplateKey: template,
+	})
 }
 
 func (setting *Setting) CreateMailUser(username, email string) (int64, error) {
@@ -306,14 +309,10 @@ func (setting *Setting) formatWebhook(list []Setting, webHook *WebHook) {
 }
 
 func (setting *Setting) UpdateWebHook(url, template string) error {
-	setting.Value = url
-
-	Db.Cols("value").Update(setting, Setting{Code: WebhookCode, Key: WebhookUrlKey})
-
-	setting.Value = template
-	Db.Cols("value").Update(setting, Setting{Code: WebhookCode, Key: WebhookTemplateKey})
-
-	return nil
+	return setting.updateValues(WebhookCode, map[string]string{
+		WebhookUrlKey:      url,
+		WebhookTemplateKey: template,
+	})
 }
 
 // endregion
@@ -328,62 +327,34 @@ type WeCom struct {
 func (setting *Setting) WeCom() (WeCom, error) {
 	list := make([]Setting, 0)
 	err := Db.Where("code = ?", WeComCode).Find(&list)
-	weCom := WeCom{}
+	weCom := WeCom{Template: weComTemplate}
 	if err != nil {
 		return weCom, err
 	}
 
-	hasUrl, hasTemplate := false, false
+	hasTemplate := false
 	for _, v := range list {
 		switch v.Key {
 		case WeComUrlKey:
 			weCom.Url = v.Value
-			hasUrl = true
 		case WeComTemplateKey:
 			weCom.Template = v.Value
 			hasTemplate = true
 		}
 	}
-	// 兼容旧版本数据库, 缺少配置项时自动补齐
-	if !hasUrl {
-		Db.Insert(&Setting{Code: WeComCode, Key: WeComUrlKey, Value: ""})
-	}
+	// 兼容旧版本数据库, 缺少模板时使用默认模板(读取操作不再写库)
 	if !hasTemplate {
 		weCom.Template = weComTemplate
-		Db.Insert(&Setting{Code: WeComCode, Key: WeComTemplateKey, Value: weComTemplate})
 	}
 
-	return weCom, err
+	return weCom, nil
 }
 
 func (setting *Setting) UpdateWeCom(url, template string) error {
-	updates := map[string]string{
+	return setting.updateValues(WeComCode, map[string]string{
 		WeComUrlKey:      url,
 		WeComTemplateKey: template,
-	}
-	list := make([]Setting, 0)
-	if err := Db.Where("code = ?", WeComCode).Find(&list); err != nil {
-		return err
-	}
-	exists := make(map[string]bool)
-	for _, v := range list {
-		exists[v.Key] = true
-	}
-	for key, value := range updates {
-		if exists[key] {
-			_, err := Db.Cols("value").Update(&Setting{Value: value}, &Setting{Code: WeComCode, Key: key})
-			if err != nil {
-				return err
-			}
-			continue
-		}
-		_, err := Db.Insert(&Setting{Code: WeComCode, Key: key, Value: value})
-		if err != nil {
-			return err
-		}
-	}
-
-	return nil
+	})
 }
 
 // endregion

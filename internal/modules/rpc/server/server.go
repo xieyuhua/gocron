@@ -1,6 +1,7 @@
 package server
 
 import (
+	"fmt"
 	"net"
 	"os"
 	"os/signal"
@@ -33,18 +34,30 @@ var keepAliveParams = keepalive.ServerParameters{
 	Timeout:           3 * time.Second,
 }
 
-func (s Server) Run(ctx context.Context, req *pb.TaskRequest) (*pb.TaskResponse, error) {
+func (s Server) Run(ctx context.Context, req *pb.TaskRequest) (resp *pb.TaskResponse, err error) {
 	defer func() {
-		if err := recover(); err != nil {
-			log.Error(err)
+		if r := recover(); r != nil {
+			log.Errorf("panic#rpc/server.go:Run#%v", r)
+			resp = &pb.TaskResponse{Error: fmt.Sprintf("执行任务异常: %v", r)}
+			err = nil
 		}
 	}()
+	if req == nil {
+		return &pb.TaskResponse{Error: "任务请求为空"}, nil
+	}
 	log.Infof("execute cmd start: [id: %d cmd: %s]", req.Id, req.Command)
 	output, err := utils.ExecShell(ctx, req.Command)
-	resp := new(pb.TaskResponse)
+	resp = new(pb.TaskResponse)
 	resp.Output = output
 	if err != nil {
-		resp.Error = err.Error()
+		switch ctx.Err() {
+		case context.DeadlineExceeded:
+			resp.Error = "执行超时, 强制结束"
+		case context.Canceled:
+			resp.Error = "手动停止"
+		default:
+			resp.Error = err.Error()
+		}
 	} else {
 		resp.Error = ""
 	}
@@ -77,8 +90,7 @@ func Start(addr string, enableTLS bool, certificate auth.Certificate) {
 	log.Infof("server listen on %s", addr)
 
 	go func() {
-		err = server.Serve(l)
-		if err != nil {
+		if err := server.Serve(l); err != nil && err != grpc.ErrServerStopped {
 			log.Fatal(err)
 		}
 	}()

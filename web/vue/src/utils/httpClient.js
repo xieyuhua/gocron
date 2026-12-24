@@ -19,20 +19,12 @@ axios.interceptors.request.use(config => {
   config.headers['Auth-Token'] = store.getters.user.token
   return config
 }, error => {
-  Message.error({
-    message: errorMessage
-  })
-
   return Promise.reject(error)
 })
 
 axios.interceptors.response.use(data => {
   return data
 }, error => {
-  Message.error({
-    message: errorMessage
-  })
-
   return Promise.reject(error)
 })
 
@@ -73,8 +65,14 @@ function successCallback (res, next) {
 }
 
 function failureCallback (error) {
+  let message = errorMessage
+  if (error && error.response && error.response.data && error.response.data.message) {
+    message = error.response.data.message
+  } else if (error && error.message) {
+    message = '请求失败 - ' + error.message
+  }
   Message.error({
-    message: '请求失败 - ' + error
+    message: message
   })
 }
 
@@ -109,9 +107,7 @@ export default {
   post (uri, data, next) {
     const promise = axios.post(uri, Qs.stringify(data), {
       headers: {
-        post: {
-          'Content-Type': 'application/x-www-form-urlencoded'
-        }
+        'Content-Type': 'application/x-www-form-urlencoded'
       }
     })
     handle(promise, next)

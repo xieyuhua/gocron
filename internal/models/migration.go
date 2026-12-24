@@ -31,7 +31,9 @@ func (migration *Migration) Install(dbName string) error {
 			return err
 		}
 	}
-	setting.InitBasicField()
+	if err := setting.InitBasicField(); err != nil {
+		return err
+	}
 
 	return nil
 }
@@ -200,7 +202,7 @@ func (m *Migration) upgradeFor150(session *xorm.Session) error {
 	settingModel.Code = MailCode
 	settingModel.Key = MailTemplateKey
 	settingModel.Value = emailTemplate
-	_, err = Db.Insert(settingModel)
+	_, err = session.Insert(settingModel)
 	if err != nil {
 		return err
 	}
@@ -208,7 +210,7 @@ func (m *Migration) upgradeFor150(session *xorm.Session) error {
 	settingModel.Code = SlackCode
 	settingModel.Key = SlackTemplateKey
 	settingModel.Value = slackTemplate
-	_, err = Db.Insert(settingModel)
+	_, err = session.Insert(settingModel)
 	if err != nil {
 		return err
 	}
@@ -217,7 +219,7 @@ func (m *Migration) upgradeFor150(session *xorm.Session) error {
 	settingModel.Code = WebhookCode
 	settingModel.Key = WebhookUrlKey
 	settingModel.Value = ""
-	_, err = Db.Insert(settingModel)
+	_, err = session.Insert(settingModel)
 	if err != nil {
 		return err
 	}
@@ -226,7 +228,7 @@ func (m *Migration) upgradeFor150(session *xorm.Session) error {
 	settingModel.Code = WebhookCode
 	settingModel.Key = WebhookTemplateKey
 	settingModel.Value = webhookTemplate
-	_, err = Db.Insert(settingModel)
+	_, err = session.Insert(settingModel)
 	if err != nil {
 		return err
 	}

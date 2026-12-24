@@ -5,7 +5,9 @@ import (
 	crand "crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"math/big"
 	"math/rand"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -23,18 +25,57 @@ func RandAuthToken() string {
 	return fmt.Sprintf("%x", buf)
 }
 
-// 生成长度为length的随机字符串
+// 生成长度为length的随机字符串, 使用加密安全随机数(密码盐值等场景)
 func RandString(length int64) string {
+	if length <= 0 {
+		return ""
+	}
 	sources := []byte("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
-	var result []byte
+	sourceLength := int64(len(sources))
+	result := make([]byte, 0, length)
+	max := big.NewInt(sourceLength)
+	for int64(len(result)) < length {
+		n, err := crand.Int(crand.Reader, max)
+		if err != nil {
+			break
+		}
+		result = append(result, sources[n.Int64()])
+	}
+	if int64(len(result)) == length {
+		return string(result)
+	}
+
+	// 加密随机数不可用时降级
+	result = result[:0]
 	r := rand.New(rand.NewSource(time.Now().UnixNano()))
-	sourceLength := len(sources)
-	var i int64 = 0
-	for ; i < length; i++ {
-		result = append(result, sources[r.Intn(sourceLength)])
+	for int64(len(result)) < length {
+		result = append(result, sources[r.Intn(int(sourceLength))])
 	}
 
 	return string(result)
+}
+
+// ValidateHTTPURL 校验HTTP/HTTPS URL, 空字符串表示未配置
+func ValidateHTTPURL(rawURL string) error {
+	rawURL = strings.TrimSpace(rawURL)
+	if rawURL == "" {
+		return nil
+	}
+	if len(rawURL) > 2048 {
+		return fmt.Errorf("URL长度不能超过2048个字符")
+	}
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return fmt.Errorf("URL格式不正确")
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return fmt.Errorf("URL必须以http://或https://开头")
+	}
+	if u.Host == "" {
+		return fmt.Errorf("URL缺少主机名")
+	}
+
+	return nil
 }
 
 // 生成32位MD5摘要
@@ -47,6 +88,9 @@ func Md5(str string) string {
 
 // 生成0-max之间随机数
 func RandNumber(max int) int {
+	if max <= 0 {
+		return 0
+	}
 	r := rand.New(rand.NewSource(time.Now().UnixNano()))
 
 	return r.Intn(max)

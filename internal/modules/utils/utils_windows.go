@@ -3,6 +3,7 @@
 package utils
 
 import (
+	"bytes"
 	"errors"
 	"os/exec"
 	"strconv"
@@ -11,11 +12,6 @@ import (
 	"golang.org/x/net/context"
 )
 
-type Result struct {
-	output string
-	err    error
-}
-
 // 执行shell命令，可设置执行超时时间
 func ExecShell(ctx context.Context, command string) (string, error) {
 	cmd := exec.Command("cmd", "/C", command)
@@ -23,20 +19,26 @@ func ExecShell(ctx context.Context, command string) (string, error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		HideWindow: true,
 	}
-	var resultChan chan Result = make(chan Result)
+	var output bytes.Buffer
+	cmd.Stdout = &output
+	cmd.Stderr = &output
+	if err := cmd.Start(); err != nil {
+		return "", err
+	}
+	done := make(chan error, 1)
 	go func() {
-		output, err := cmd.CombinedOutput()
-		resultChan <- Result{string(output), err}
+		done <- cmd.Wait()
 	}()
 	select {
 	case <-ctx.Done():
-		if cmd.Process.Pid > 0 {
-			exec.Command("taskkill", "/F", "/T", "/PID", strconv.Itoa(cmd.Process.Pid)).Run()
-			cmd.Process.Kill()
+		if cmd.Process != nil {
+			_ = exec.Command("taskkill", "/F", "/T", "/PID", strconv.Itoa(cmd.Process.Pid)).Run()
+			_ = cmd.Process.Kill()
 		}
-		return "", errors.New("timeout killed")
-	case result := <-resultChan:
-		return ConvertEncoding(result.output), result.err
+		<-done
+		return ConvertEncoding(output.String()), errors.New("timeout killed")
+	case err := <-done:
+		return ConvertEncoding(output.String()), err
 	}
 }
 

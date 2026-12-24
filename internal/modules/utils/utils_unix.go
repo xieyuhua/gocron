@@ -3,6 +3,7 @@
 package utils
 
 import (
+	"bytes"
 	"errors"
 	"os/exec"
 	"syscall"
@@ -10,29 +11,32 @@ import (
 	"golang.org/x/net/context"
 )
 
-type Result struct {
-	output string
-	err    error
-}
-
 // 执行shell命令，可设置执行超时时间
 func ExecShell(ctx context.Context, command string) (string, error) {
 	cmd := exec.Command("/bin/bash", "-c", command)
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Setpgid: true,
 	}
-	resultChan := make(chan Result)
+	var output bytes.Buffer
+	cmd.Stdout = &output
+	cmd.Stderr = &output
+	if err := cmd.Start(); err != nil {
+		return "", err
+	}
+	done := make(chan error, 1)
 	go func() {
-		output, err := cmd.CombinedOutput()
-		resultChan <- Result{string(output), err}
+		done <- cmd.Wait()
 	}()
 	select {
 	case <-ctx.Done():
-		if cmd.Process.Pid > 0 {
-			syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		if cmd.Process != nil {
+			// 杀掉整个进程组, 避免子进程残留
+			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+			_ = cmd.Process.Kill()
 		}
-		return "", errors.New("timeout killed")
-	case result := <-resultChan:
-		return result.output, result.err
+		<-done
+		return output.String(), errors.New("timeout killed")
+	case err := <-done:
+		return output.String(), err
 	}
 }

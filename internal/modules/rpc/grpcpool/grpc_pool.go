@@ -2,7 +2,7 @@ package grpcpool
 
 import (
 	"context"
-	"strings"
+	"net"
 	"sync"
 	"time"
 
@@ -73,10 +73,9 @@ func (p *GRPCPool) Release(addr string) {
 
 // 创建连接
 func (p *GRPCPool) factory(addr string) (*Client, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
+	p.mu.RLock()
 	client, ok := p.conns[addr]
+	p.mu.RUnlock()
 	if ok {
 		return client, nil
 	}
@@ -92,12 +91,15 @@ func (p *GRPCPool) factory(addr string) (*Client, error) {
 	if !app.Setting.EnableTLS {
 		opts = append(opts, grpc.WithInsecure())
 	} else {
-		server := strings.Split(addr, ":")
+		serverName := addr
+		if host, _, err := net.SplitHostPort(addr); err == nil && host != "" {
+			serverName = host
+		}
 		certificate := auth.Certificate{
 			CAFile:     app.Setting.CAFile,
 			CertFile:   app.Setting.CertFile,
 			KeyFile:    app.Setting.KeyFile,
-			ServerName: server[0],
+			ServerName: serverName,
 		}
 
 		transportCreds, err := certificate.GetTransportCredsForClient()
@@ -115,11 +117,17 @@ func (p *GRPCPool) factory(addr string) (*Client, error) {
 		return nil, err
 	}
 
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	// 并发建连时重复检查, 复用已创建的连接
+	if existing, ok := p.conns[addr]; ok {
+		conn.Close()
+		return existing, nil
+	}
 	client = &Client{
 		conn:      conn,
 		rpcClient: rpc.NewTaskClient(conn),
 	}
-
 	p.conns[addr] = client
 
 	return client, nil

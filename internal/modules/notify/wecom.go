@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"html"
 	"time"
+	"unicode/utf8"
 
 	"github.com/ouqiang/gocron/internal/models"
 	"github.com/ouqiang/gocron/internal/modules/httpclient"
 	"github.com/ouqiang/gocron/internal/modules/logger"
+	"github.com/ouqiang/gocron/internal/modules/utils"
 )
 
 // 企业微信文本消息内容最大2048字节
@@ -37,7 +39,10 @@ func (weCom *WeCom) Send(msg Message) {
 		logger.Error("#wecom#webhook-url为空")
 		return
 	}
-	logger.Debugf("%+v", weComSetting)
+	if err := utils.ValidateHTTPURL(weComSetting.Url); err != nil {
+		logger.Errorf("#wecom#webhook-url不合法#%s", err.Error())
+		return
+	}
 	content := parseNotifyTemplate(weComSetting.Template, msg)
 	content = html.UnescapeString(content)
 	content = truncateBytes(content, weComContentMaxBytes)
@@ -55,8 +60,7 @@ func (weCom *WeCom) send(content, url string) {
 	}
 	timeout := 30
 	maxTimes := 3
-	i := 0
-	for i < maxTimes {
+	for i := 0; i < maxTimes; i++ {
 		resp := httpclient.PostJson(url, string(body), timeout)
 		if resp.StatusCode == 200 {
 			var result struct {
@@ -64,14 +68,14 @@ func (weCom *WeCom) send(content, url string) {
 				ErrMsg  string `json:"errmsg"`
 			}
 			if err := json.Unmarshal([]byte(resp.Body), &result); err == nil && result.ErrCode == 0 {
-				break
+				return
 			}
-			logger.Errorf("wecom#发送消息失败#%s#消息内容-%s", resp.Body, content)
+			logger.Errorf("#wecom#发送消息失败#第%d次尝试#响应-%s", i+1, truncateBytes(resp.Body, 256))
 		} else {
-			logger.Errorf("wecom#发送消息失败#%s#消息内容-%s", resp.Body, content)
+			logger.Errorf("#wecom#发送消息失败#第%d次尝试#status-%d#响应-%s",
+				i+1, resp.StatusCode, truncateBytes(resp.Body, 256))
 		}
-		i += 1
-		if i < maxTimes {
+		if i < maxTimes-1 {
 			time.Sleep(2 * time.Second)
 		}
 	}
@@ -79,11 +83,14 @@ func (weCom *WeCom) send(content, url string) {
 
 // truncateBytes 按字节截断, 保证不截断UTF-8字符
 func truncateBytes(s string, maxBytes int) string {
+	if maxBytes <= 0 || s == "" {
+		return ""
+	}
 	if len(s) <= maxBytes {
 		return s
 	}
 	i := maxBytes
-	for i > 0 && s[i]&0xC0 == 0x80 {
+	for i > 0 && !utf8.RuneStart(s[i]) {
 		i--
 	}
 

@@ -1,6 +1,7 @@
 package routers
 
 import (
+	"crypto/subtle"
 	"io"
 	"log"
 	"net/http"
@@ -50,13 +51,14 @@ func Register(m *macaron.Macaron) {
 	m.Get("/", func(ctx *macaron.Context) {
 		file, err := statikFS.Open("/index.html")
 		if err != nil {
-			logger.Error("读取首页文件失败: %s", err)
+			logger.Errorf("读取首页文件失败: %s", err)
 			ctx.WriteHeader(http.StatusInternalServerError)
 			return
 		}
-
-		io.Copy(ctx.Resp, file)
-
+		defer file.Close()
+		if _, err := io.Copy(ctx.Resp, file); err != nil {
+			logger.Errorf("输出首页文件失败: %s", err)
+		}
 	})
 	// 系统安装
 	m.Group("/install", func() {
@@ -184,7 +186,8 @@ func checkAppInstall(ctx *macaron.Context) {
 	if app.Installed {
 		return
 	}
-	if strings.HasPrefix(ctx.Req.URL.Path, "/install") || ctx.Req.URL.Path == "/" {
+	path := ctx.Req.URL.Path
+	if path == "/" || path == "/install" || strings.HasPrefix(path, "/install/") {
 		return
 	}
 	jsonResp := utils.JsonResponse{}
@@ -215,6 +218,11 @@ func ipAuth(ctx *macaron.Context) {
 	ctx.Write([]byte(data))
 }
 
+// 判断是否为API路径
+func isApiPath(uri string) bool {
+	return uri == "/v1" || strings.HasPrefix(uri, "/v1/")
+}
+
 // 用户认证
 func userAuth(ctx *macaron.Context) {
 	if !app.Installed {
@@ -225,7 +233,7 @@ func userAuth(ctx *macaron.Context) {
 		return
 	}
 	uri := strings.TrimRight(ctx.Req.URL.Path, "/")
-	if strings.HasPrefix(uri, "/v1") {
+	if isApiPath(uri) {
 		return
 	}
 	excludePaths := []string{"", "/user/login", "/install/status"}
@@ -249,7 +257,7 @@ func urlAuth(ctx *macaron.Context) {
 		return
 	}
 	uri := strings.TrimRight(ctx.Req.URL.Path, "/")
-	if strings.HasPrefix(uri, "/v1") {
+	if isApiPath(uri) {
 		return
 	}
 	// 普通用户允许访问的URL地址
@@ -292,13 +300,13 @@ func apiAuth(ctx *macaron.Context) {
 		return
 	}
 	currentTimestamp := time.Now().Unix()
-	time := ctx.QueryInt64("time")
-	if time <= 0 {
+	timestamp := ctx.QueryInt64("time")
+	if timestamp <= 0 {
 		msg := json.CommonFailure("参数time不能为空")
 		ctx.Write([]byte(msg))
 		return
 	}
-	if time < (currentTimestamp - 1800) {
+	if timestamp < currentTimestamp-1800 || timestamp > currentTimestamp+300 {
 		msg := json.CommonFailure("time无效")
 		ctx.Write([]byte(msg))
 		return
@@ -309,9 +317,9 @@ func apiAuth(ctx *macaron.Context) {
 		ctx.Write([]byte(msg))
 		return
 	}
-	raw := apiKey + strconv.FormatInt(time, 10) + strings.TrimSpace(ctx.Req.URL.Path) + apiSecret
+	raw := apiKey + strconv.FormatInt(timestamp, 10) + strings.TrimSpace(ctx.Req.URL.Path) + apiSecret
 	realSign := utils.Md5(raw)
-	if sign != realSign {
+	if subtle.ConstantTimeCompare([]byte(sign), []byte(realSign)) != 1 {
 		msg := json.CommonFailure("签名验证失败")
 		ctx.Write([]byte(msg))
 		return

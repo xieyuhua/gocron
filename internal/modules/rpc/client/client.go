@@ -3,6 +3,8 @@ package client
 import (
 	"errors"
 	"fmt"
+	"net"
+	"strconv"
 	"sync"
 	"time"
 
@@ -29,36 +31,49 @@ func generateTaskUniqueKey(ip string, port int, id int64) string {
 
 func Stop(ip string, port int, id int64) {
 	key := generateTaskUniqueKey(ip, port, id)
-	cancel, ok := taskMap.Load(key)
+	value, ok := taskMap.Load(key)
 	if !ok {
 		return
 	}
-	cancel.(context.CancelFunc)()
+	if cancel, ok := value.(context.CancelFunc); ok {
+		cancel()
+	}
 }
 
-func Exec(ip string, port int, taskReq *pb.TaskRequest) (string, error) {
+func Exec(ip string, port int, taskReq *pb.TaskRequest) (output string, err error) {
 	defer func() {
-		if err := recover(); err != nil {
-			logger.Error("panic#rpc/client.go:Exec#", err)
+		if r := recover(); r != nil {
+			logger.Errorf("panic#rpc/client.go:Exec#%v", r)
+			output = ""
+			err = fmt.Errorf("执行任务异常: %v", r)
 		}
 	}()
-	addr := fmt.Sprintf("%s:%d", ip, port)
+	if taskReq == nil {
+		return "", errors.New("任务请求为空")
+	}
+	addr := net.JoinHostPort(ip, strconv.Itoa(port))
 	c, err := grpcpool.Pool.Get(addr)
 	if err != nil {
 		return "", err
 	}
-	if taskReq.Timeout <= 0 || taskReq.Timeout > 86400 {
-		taskReq.Timeout = 86400
+	// 不修改调用方传入的请求对象, 避免多个主机并发调用时产生数据竞争
+	timeout := taskReq.Timeout
+	if timeout <= 0 || timeout > 86400 {
+		timeout = 86400
 	}
-	timeout := time.Duration(taskReq.Timeout) * time.Second
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	req := &pb.TaskRequest{
+		Id:      taskReq.Id,
+		Command: taskReq.Command,
+		Timeout: timeout,
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeout)*time.Second)
 	defer cancel()
 
-	taskUniqueKey := generateTaskUniqueKey(ip, port, taskReq.Id)
+	taskUniqueKey := generateTaskUniqueKey(ip, port, req.Id)
 	taskMap.Store(taskUniqueKey, cancel)
 	defer taskMap.Delete(taskUniqueKey)
 
-	resp, err := c.Run(ctx, taskReq)
+	resp, err := c.Run(ctx, req)
 	if err != nil {
 		return parseGRPCError(err)
 	}

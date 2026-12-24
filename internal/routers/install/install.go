@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
+	"sync"
 
 	macaron "gopkg.in/macaron.v1"
 
@@ -19,6 +21,8 @@ import (
 
 // 系统安装
 
+var installMutex sync.Mutex
+
 type InstallForm struct {
 	DbType               string `binding:"In(mysql,postgres)"`
 	DbHost               string `binding:"Required;MaxSize(50)"`
@@ -27,9 +31,9 @@ type InstallForm struct {
 	DbPassword           string `binding:"Required;MaxSize(30)"`
 	DbName               string `binding:"Required;MaxSize(50)"`
 	DbTablePrefix        string `binding:"MaxSize(20)"`
-	AdminUsername        string `binding:"Required;MinSize(3)"`
-	AdminPassword        string `binding:"Required;MinSize(6)"`
-	ConfirmAdminPassword string `binding:"Required;MinSize(6)"`
+	AdminUsername        string `binding:"Required;MinSize(3);MaxSize(32)"`
+	AdminPassword        string `binding:"Required;MinSize(6);MaxSize(64)"`
+	ConfirmAdminPassword string `binding:"Required;MinSize(6);MaxSize(64)"`
 	AdminEmail           string `binding:"Required;Email;MaxSize(50)"`
 }
 
@@ -42,11 +46,40 @@ func (f InstallForm) Error(ctx *macaron.Context, errs binding.Errors) {
 	ctx.Write([]byte(content))
 }
 
+func isValidTablePrefix(prefix string) bool {
+	for i := 0; i < len(prefix); i++ {
+		c := prefix[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' {
+			continue
+		}
+		return false
+	}
+
+	return true
+}
+
 // 安装
 func Store(ctx *macaron.Context, form InstallForm) string {
 	json := utils.JsonResponse{}
+	installMutex.Lock()
+	defer installMutex.Unlock()
 	if app.Installed {
 		return json.CommonFailure("系统已安装!")
+	}
+	form.DbHost = strings.TrimSpace(form.DbHost)
+	form.DbUsername = strings.TrimSpace(form.DbUsername)
+	form.DbName = strings.TrimSpace(form.DbName)
+	form.DbTablePrefix = strings.TrimSpace(form.DbTablePrefix)
+	form.AdminUsername = strings.TrimSpace(form.AdminUsername)
+	form.AdminEmail = strings.TrimSpace(form.AdminEmail)
+	if form.DbHost == "" || form.DbUsername == "" || form.DbName == "" || form.AdminUsername == "" {
+		return json.CommonFailure("表单验证失败, 请检测输入")
+	}
+	if len(form.AdminUsername) < 3 || len(form.AdminUsername) > 32 {
+		return json.CommonFailure("管理员用户名长度需为3-32个字符")
+	}
+	if !isValidTablePrefix(form.DbTablePrefix) {
+		return json.CommonFailure("数据库表前缀只能包含字母、数字和下划线")
 	}
 	if form.AdminPassword != form.ConfirmAdminPassword {
 		return json.CommonFailure("两次输入密码不匹配")

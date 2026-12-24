@@ -13,27 +13,35 @@ import (
 
 // 获取日志表
 func Tables(ctx *macaron.Context) string {
+	jsonResp := utils.JsonResponse{}
 	logModel := new(models.TaskLog)
 	tables, err := logModel.GetTaskLogTables()
 	if err != nil {
 		logger.Error(err)
+		return jsonResp.CommonFailure("获取日志表失败", err)
 	}
-	jsonResp := utils.JsonResponse{}
 	return jsonResp.Success(utils.SuccessContent, tables)
 }
 
 func Index(ctx *macaron.Context) string {
+	jsonResp := utils.JsonResponse{}
 	logModel := new(models.TaskLog)
 	queryParams := parseQueryParams(ctx)
+	table, err := models.NormalizeTaskLogTable(queryParams["table"].(string))
+	if err != nil {
+		return jsonResp.CommonFailure("无效的日志表")
+	}
+	queryParams["table"] = table
 	total, err := logModel.Total(queryParams)
 	if err != nil {
 		logger.Error(err)
+		return jsonResp.CommonFailure("获取任务日志失败", err)
 	}
 	logs, err := logModel.List(queryParams)
 	if err != nil {
 		logger.Error(err)
+		return jsonResp.CommonFailure("获取任务日志失败", err)
 	}
-	jsonResp := utils.JsonResponse{}
 
 	return jsonResp.Success(utils.SuccessContent, map[string]interface{}{
 		"total": total,
@@ -62,6 +70,9 @@ func Stop(ctx *macaron.Context) string {
 	json := utils.JsonResponse{}
 	if err != nil {
 		return json.CommonFailure("获取任务信息失败#"+err.Error(), err)
+	}
+	if task.Id == 0 {
+		return json.CommonFailure("任务不存在")
 	}
 	if task.Protocol != models.TaskRPC {
 		return json.CommonFailure("仅支持SHELL任务手动停止")
@@ -100,15 +111,15 @@ func parseQueryParams(ctx *macaron.Context) models.CommonMap {
 	params["Protocol"] = ctx.QueryInt("protocol")
 	params["table"] = ctx.QueryTrim("table")
 	status := ctx.QueryInt("status")
-	
+
 	if status >= 0 {
 		status -= 1
 	}
 	params["Status"] = status
 	if params["table"] == "" {
-	    params["table"] = "task_log"
+		params["table"] = "task_log"
 	}
-	
+
 	base.ParsePageAndPageSize(ctx, params)
 
 	return params

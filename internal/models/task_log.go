@@ -1,8 +1,11 @@
 package models
 
 import (
+	"errors"
+	"strings"
 	"time"
-    "github.com/ouqiang/gocron/internal/modules/app"
+
+	"github.com/ouqiang/gocron/internal/modules/app"
 	"github.com/go-xorm/xorm"
 )
 
@@ -44,17 +47,50 @@ type TableName struct {
 // GetTaskLogTables 获取所有task_log开头的表名(降序排列)
 func (taskLog *TaskLog) GetTaskLogTables() ([]TableName, error) {
 	sql := `select table_name
-        from information_schema.tables 
-        where table_schema = ? and table_name like 'task_log_%'
+        from information_schema.tables
+        where table_schema = ? and table_name like ?
         order by table_name desc;`
 
 	tables := make([]TableName, 0)
-	// 
-	err := Db.SQL(sql, app.Setting.Db.Database).Find(&tables)
+	err := Db.SQL(sql, app.Setting.Db.Database, TablePrefix+"task_log_%").Find(&tables)
 	if err != nil {
 		return nil, err
 	}
 	return tables, nil
+}
+
+// NormalizeTaskLogTable 校验并规范化日志表名, 仅允许日志主表及按月分表
+func NormalizeTaskLogTable(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	base := TablePrefix + "task_log"
+	if name == "" || name == "task_log" || name == base {
+		return base, nil
+	}
+	if strings.HasPrefix(name, base+"_") {
+		suffix := strings.TrimPrefix(name, base+"_")
+		if len(suffix) == 6 && isAllDigits(suffix) {
+			return name, nil
+		}
+	}
+
+	return "", errors.New("无效的日志表名")
+}
+
+func isAllDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+
+	return true
+}
+
+func (taskLog *TaskLog) resolveTable(params CommonMap) (string, error) {
+	return NormalizeTaskLogTable(getStringParam(params, "table"))
 }
 
 
@@ -67,9 +103,13 @@ func (taskLog *TaskLog) Update(id int64, data CommonMap) (int64, error) {
 func (taskLog *TaskLog) List(params CommonMap) ([]TaskLog, error) {
 	taskLog.parsePageAndPageSize(params)
 	list := make([]TaskLog, 0)
-	session := Db.Table(params["table"]).Desc("id")
+	table, err := taskLog.resolveTable(params)
+	if err != nil {
+		return list, err
+	}
+	session := Db.Table(table).Desc("id")
 	taskLog.parseWhere(session, params)
-	err := session.Limit(taskLog.PageSize, taskLog.pageLimitOffset()).Find(&list)
+	err = session.Limit(taskLog.PageSize, taskLog.pageLimitOffset()).Find(&list)
 	if len(list) > 0 {
 		for i, item := range list {
 			endTime := item.EndTime
@@ -96,8 +136,11 @@ func (taskLog *TaskLog) Remove(id int) (int64, error) {
 }
 
 func (taskLog *TaskLog) Total(params CommonMap) (int64, error) {
-// 	session := Db.NewSession()
-	session := Db.Table(params["table"])
+	table, err := taskLog.resolveTable(params)
+	if err != nil {
+		return 0, err
+	}
+	session := Db.Table(table)
 	defer session.Close()
 	taskLog.parseWhere(session, params)
 	return session.Count(taskLog)
@@ -108,16 +151,15 @@ func (taskLog *TaskLog) parseWhere(session *xorm.Session, params CommonMap) {
 	if len(params) == 0 {
 		return
 	}
-	taskId, ok := params["TaskId"]
-	if ok && taskId.(int) > 0 {
+	if taskId := getIntParam(params, "TaskId"); taskId > 0 {
 		session.And("task_id = ?", taskId)
 	}
-	protocol, ok := params["Protocol"]
-	if ok && protocol.(int) > 0 {
+	if protocol := getIntParam(params, "Protocol"); protocol > 0 {
 		session.And("protocol = ?", protocol)
 	}
-	status, ok := params["Status"]
-	if ok && status.(int) > -1 {
-		session.And("status = ?", status)
+	if hasParam(params, "Status") {
+		if status := getIntParam(params, "Status"); status > -1 {
+			session.And("status = ?", status)
+		}
 	}
 }

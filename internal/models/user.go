@@ -1,6 +1,7 @@
 package models
 
 import (
+	"crypto/subtle"
 	"time"
 
 	"github.com/ouqiang/gocron/internal/modules/utils"
@@ -66,13 +67,13 @@ func (user *User) Enable(id int) (int64, error) {
 // 验证用户名和密码
 func (user *User) Match(username, password string) bool {
 	where := "(name = ? OR email = ?) AND status =? "
-	_, err := Db.Where(where, username, username, Enabled).Get(user)
-	if err != nil {
+	exist, err := Db.Where(where, username, username, Enabled).Get(user)
+	if err != nil || !exist || user.Id <= 0 {
 		return false
 	}
 	hashPassword := user.encryptPassword(password, user.Salt)
 
-	return hashPassword == user.Password
+	return subtle.ConstantTimeCompare([]byte(hashPassword), []byte(user.Password)) == 1
 }
 
 // 获取用户详情

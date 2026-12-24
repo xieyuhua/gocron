@@ -50,24 +50,64 @@ type BaseModel struct {
 }
 
 func (model *BaseModel) parsePageAndPageSize(params CommonMap) {
-	page, ok := params["Page"]
-	if ok {
-		model.Page = page.(int)
+	if page, ok := params["Page"].(int); ok {
+		model.Page = page
 	}
-	pageSize, ok := params["PageSize"]
-	if ok {
-		model.PageSize = pageSize.(int)
+	if pageSize, ok := params["PageSize"].(int); ok {
+		model.PageSize = pageSize
 	}
 	if model.Page <= 0 {
 		model.Page = Page
 	}
-	if model.PageSize <= 0 {
+	if model.PageSize <= 0 || model.PageSize > MaxPageSize {
 		model.PageSize = MaxPageSize
 	}
 }
 
 func (model *BaseModel) pageLimitOffset() int {
 	return (model.Page - 1) * model.PageSize
+}
+
+// getIntParam 安全获取查询参数中的整数
+func getIntParam(params CommonMap, key string) int {
+	value, ok := params[key]
+	if !ok {
+		return 0
+	}
+	switch v := value.(type) {
+	case int:
+		return v
+	case int8:
+		return int(v)
+	case int16:
+		return int(v)
+	case int32:
+		return int(v)
+	case int64:
+		return int(v)
+	}
+
+	return 0
+}
+
+// hasParam 查询参数是否存在
+func hasParam(params CommonMap, key string) bool {
+	_, ok := params[key]
+
+	return ok
+}
+
+// getStringParam 安全获取查询参数中的字符串
+func getStringParam(params CommonMap, key string) string {
+	value, ok := params[key]
+	if !ok {
+		return ""
+	}
+	if v, ok := value.(string); ok {
+		return v
+	}
+
+	return ""
 }
 
 // 创建Db
@@ -131,12 +171,10 @@ func getDbEngineDSN(setting *setting.Setting) string {
 }
 
 func keepDbAlived(engine *xorm.Engine) {
-	t := time.Tick(dbPingInterval)
-	var err error
-	for {
-		<-t
-		err = engine.Ping()
-		if err != nil {
+	ticker := time.NewTicker(dbPingInterval)
+	defer ticker.Stop()
+	for range ticker.C {
+		if err := engine.Ping(); err != nil {
 			logger.Infof("database ping: %s", err)
 		}
 	}

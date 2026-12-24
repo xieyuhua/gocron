@@ -75,6 +75,15 @@ check_cmd() {
     command -v "$1" >/dev/null 2>&1 || die "缺少命令: $1"
 }
 
+# Windows 风格路径转 POSIX，避免 Git Bash 下 tar 把盘符(E:)误判为远程主机
+win_to_posix() {
+    if command -v cygpath >/dev/null 2>&1; then
+        cygpath -u "$1" 2>/dev/null || printf '%s\n' "$1"
+    else
+        printf '%s\n' "$1"
+    fi
+}
+
 # 判断是否支持 zip/tar；Windows Git Bash 默认没有 zip 时用 jar 或 powershell 兜底
 archive_cmd() {
     local src="$1"      # 待打包目录
@@ -82,10 +91,11 @@ archive_cmd() {
     local out="$3"      # 产物路径
     local os="$4"
 
-    # 转成绝对路径，后续会 cd 到 src 目录
+    # 转成 POSIX 绝对路径，后续会 cd 到 src 目录
     case "$out" in
-        /*|[A-Za-z]:/*) ;;
-        *) out="$PWD/$out" ;;
+        /*) ;;
+        [A-Za-z]:[\\/]*) out=$(win_to_posix "$out") ;;
+        *) out="$(win_to_posix "$PWD")/$out" ;;
     esac
     [ "$os" = "windows" ] && os="windows"
     if [ "$os" = "windows" ]; then
@@ -324,11 +334,17 @@ package_single() {
 
 CHECKSUM_FILE=""
 record_checksum() {
-    local file="$1" sum
+    local file="$1" sum base
     sum=$(sha256_of "$file")
     [ -z "$sum" ] && return 0
     [ -z "$CHECKSUM_FILE" ] && CHECKSUM_FILE="${OUT_DIR}/SHA256SUMS"
-    echo "${sum}  $(basename "$file")" >> "$CHECKSUM_FILE"
+    base=$(basename "$file")
+    # 同名产物重新打包后替换旧记录，避免校验文件出现重复条目
+    if [ -f "$CHECKSUM_FILE" ]; then
+        awk -v b="$base" '$2 != b' "$CHECKSUM_FILE" > "${CHECKSUM_FILE}.tmp"
+        mv "${CHECKSUM_FILE}.tmp" "$CHECKSUM_FILE"
+    fi
+    echo "${sum}  ${base}" >> "$CHECKSUM_FILE"
 }
 
 # ---------------- 主流程 ----------------
